@@ -111,8 +111,9 @@ final class Tutorial: ObservableObject {
 
     /// From the start, from 設定.
     func restart(store: TaskStore) {
-        UserDefaults.standard.set(false, forKey: Self.finishedKey)
         begin(at: .add, store: store)
+        // After begin: ending a demo already running marks the tutorial finished on the way.
+        UserDefaults.standard.set(false, forKey: Self.finishedKey)
     }
 
     private func begin(at first: Step, store: TaskStore) {

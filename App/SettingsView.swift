@@ -13,6 +13,7 @@ struct BackupDocument: FileDocument {
 struct SettingsView: View {
     @EnvironmentObject private var store: TaskStore
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var tutorial = Tutorial.shared
     @State private var exporter = false
     @State private var importer = false
     @State private var document = BackupDocument()
@@ -69,13 +70,22 @@ struct SettingsView: View {
                 footer: { Text("端末に自動保存します。同期中にバックアップで置き換えると、同期先にも反映されます。") }
                 }
                 Section {
-                    Button("チュートリアルをはじめる", systemImage: "graduationcap") {
-                        Tutorial.shared.restart(store: store)
+                    // During the tutorial (it starts by itself the first time) the button starts it over rather
+                    // than going grey: a greyed button read as broken.
+                    Button(tutorial.isRunning ? "チュートリアルを最初からやり直す" : "チュートリアルをはじめる",
+                           systemImage: "graduationcap") {
+                        tutorial.restart(store: store)
                         dismiss()
                     }
-                    .disabled(store.loadFailed || Tutorial.shared.isRunning)
+                    .disabled(store.loadFailed)
                     .accessibilityIdentifier("startTutorial")
-                    if store.isDemo && !Tutorial.shared.isRunning {
+                    if tutorial.isRunning {
+                        Button("チュートリアルを終える", systemImage: "xmark.circle") {
+                            tutorial.stop(store: store)
+                            dismiss()
+                        }
+                    }
+                    if store.isDemo && !tutorial.isRunning {
                         // After もう少し触る at the end of the tutorial: the way back to the person's own data.
                         Button("試すのをやめて元に戻る", systemImage: "stop.circle") { store.endDemo() }
                     }
