@@ -10,30 +10,41 @@ struct TutorialSpotlight: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let origin = geometry.frame(in: .global).origin
-            let size = geometry.size
-            if let step = tutorial.step, !tutorial.showsIntro {
-                if step == .finish {
-                    finishCard(size: size)
-                } else {
-                    let spot = tutorial.spot(on: selectedTab)
-                    let target = spot.flatMap { tutorial.spotFrames[$0] }
-                        .map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
-                        .flatMap { $0.width > 1 && $0.height > 1 && size.height > 0 && $0.maxY > 0 && $0.minY < size.height ? $0 : nil }
-                    ZStack(alignment: .topLeading) {
-                        if let target, !tutorial.done {
-                            Dimming(hole: target.insetBy(dx: -8, dy: -8), round: Self.isRound(spot))
-                                .transition(.opacity)
-                        }
-                        balloon(step: step, spot: spot, target: target, size: size)
-                    }
-                    .allowsHitTesting(false)
-                }
-            }
+            layer(origin: geometry.frame(in: .global).origin, size: geometry.size)
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 0.25), value: tutorial.step)
         .animation(.easeInOut(duration: 0.25), value: tutorial.done)
+    }
+
+    @ViewBuilder private func layer(origin: CGPoint, size: CGSize) -> some View {
+        if let step = tutorial.step, !tutorial.showsIntro {
+            if step == .finish {
+                finishCard(size: size)
+            } else {
+                pointing(step: step, spot: tutorial.spot(on: selectedTab), origin: origin, size: size)
+            }
+        }
+    }
+
+    /// The place to try, in this view's own coordinates, when it is on the screen.
+    private func frame(of spot: Tutorial.Spot?, origin: CGPoint, size: CGSize) -> CGRect? {
+        guard let spot, let frame = tutorial.spotFrames[spot] else { return nil }
+        let local = frame.offsetBy(dx: -origin.x, dy: -origin.y)
+        guard local.width > 1, local.height > 1, local.maxY > 0, local.minY < size.height else { return nil }
+        return local
+    }
+
+    private func pointing(step: Tutorial.Step, spot: Tutorial.Spot?, origin: CGPoint, size: CGSize) -> some View {
+        let target = frame(of: spot, origin: origin, size: size)
+        return ZStack(alignment: .topLeading) {
+            if let target, !tutorial.done {
+                Dimming(hole: target.insetBy(dx: -8, dy: -8), round: Self.isRound(spot))
+                    .transition(.opacity)
+            }
+            balloon(step: step, spot: spot, target: target, size: size)
+        }
+        .allowsHitTesting(false)
     }
 
     private static func isRound(_ spot: Tutorial.Spot?) -> Bool {
@@ -98,6 +109,22 @@ struct TutorialSpotlight: View {
         }
         .frame(width: size.width, height: size.height)
         .transition(.opacity)
+    }
+}
+
+/// The spotlight over everything, and the pictures before the first step.
+@MainActor
+struct TutorialLayer: ViewModifier {
+    @ObservedObject private var tutorial = Tutorial.shared
+    let selectedTab: Int
+    /// The opening sprout is still showing; the pictures wait for it.
+    let splashing: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .overlay { TutorialSpotlight(selectedTab: selectedTab) }
+            .fullScreenCover(isPresented: Binding(get: { tutorial.showsIntro && !splashing },
+                                                  set: { if !$0 { tutorial.showsIntro = false } })) { TutorialIntro() }
     }
 }
 
