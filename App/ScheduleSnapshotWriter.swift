@@ -39,7 +39,7 @@ enum ScheduleSnapshotWriter {
                 .map { item in
                     ScheduleSnapshot.Item(title: item.title, start: item.slot?.start, end: item.slot?.end,
                                           isEvent: item.isEvent, isMust: item.isMust, isDone: item.isDone,
-                                          color: ProjectColor.index(for: item.project))
+                                          color: ProjectColor.index(for: item.project), routine: item.isRoutine ? true : nil)
                 }
             if !items.isEmpty { snapshot.days[ScheduleSnapshot.key(day, calendar: calendar)] = items }
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }

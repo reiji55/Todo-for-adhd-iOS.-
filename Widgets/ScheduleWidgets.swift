@@ -322,7 +322,7 @@ struct WeekStripWidgetView: View {
                             .foregroundStyle(isToday ? Color.white : weekdayColor(day))
                             .frame(width: 22, height: 22)
                             .background { if isToday { Circle().fill(ProjectPalette.green) } }
-                        Dots(items: snapshot.items(on: day).filter { !$0.isDone })
+                        Dots(items: snapshot.items(on: day).filter { !$0.isDone && $0.routine != true })
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -399,7 +399,7 @@ struct MonthWidgetView: View {
                                     .foregroundStyle(isToday ? Color.white : weekdayColor(day))
                                     .frame(width: 20, height: 20)
                                     .background { if isToday { Circle().fill(ProjectPalette.green) } }
-                                Dots(items: snapshot.items(on: day).filter { !$0.isDone })
+                                Dots(items: snapshot.items(on: day).filter { !$0.isDone && $0.routine != true })
                             }
                             .frame(maxWidth: .infinity)
                         } else {

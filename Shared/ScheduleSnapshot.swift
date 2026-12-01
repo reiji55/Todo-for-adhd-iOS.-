@@ -17,6 +17,8 @@ struct ScheduleSnapshot: Codable, Equatable {
         var isDone = false
         /// The project's place in the palette; nil for Horme's own green.
         var color: Int?
+        /// A routine: in the day's list, but not a dot on the week or the month.
+        var routine: Bool?
 
         var timeLabel: String { start.map(Self.clock) ?? "" }
         static func clock(_ minutes: Int) -> String { String(format: "%d:%02d", minutes / 60, minutes % 60) }

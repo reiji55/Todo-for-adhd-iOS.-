@@ -91,7 +91,9 @@ private struct MonthCell: View {
 
     var body: some View {
         let calendar = Calendar.current
-        let items = Agenda.items(on: day, tasks: store.notebook.tasks, routines: store.notebook.routines).filter { !$0.isBlock }
+        // Routines would fill every day of the month; the month is for what happens on particular days.
+        let items = Agenda.items(on: day, tasks: store.notebook.tasks, routines: store.notebook.routines)
+            .filter { !$0.isBlock && !$0.isRoutine }
         let today = calendar.isDate(day, inSameDayAs: now)
         let past = calendar.startOfDay(for: day) < calendar.startOfDay(for: now)
         let weekday = calendar.component(.weekday, from: day)
@@ -134,12 +136,15 @@ private struct MonthChip: View {
 
     var body: some View {
         let color = ProjectColor.color(for: store.colorName(forProject: item.project)) ?? Palette.accent
+        // Cut at the edge rather than ending in …, so a narrow day shows as much of the name as fits.
         Text((item.isMust ? "★" : "") + item.title)
             .font(.system(size: 9.5, weight: .bold))
             .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .strikethrough(item.isDone)
             .padding(.horizontal, 2).padding(.vertical, 1)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .clipped()
             .foregroundStyle(item.isEvent ? color : Color.primary)
             .background {
                 if item.isEvent {
@@ -160,6 +165,13 @@ struct TabletCalendarView: View {
     @AppStorage("horme.calendarMonth") private var monthMode = false
     @State private var month = MonthCalendarView.firstOfMonth(Date())
     @State private var weekDay: Date?
+    #if DEBUG
+    init(onOpen: @escaping (AgendaItem) -> Void, onAdd: @escaping (Date) -> Void) {
+        self.onOpen = onOpen
+        self.onAdd = onAdd
+        if ProcessInfo.processInfo.arguments.contains("-uiCalendarMonth") { UserDefaults.standard.set(true, forKey: "horme.calendarMonth") }
+    }
+    #endif
     let onOpen: (AgendaItem) -> Void
     let onAdd: (Date) -> Void
 
