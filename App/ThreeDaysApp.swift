@@ -5,7 +5,12 @@ import SwiftUI
 struct ThreeDaysApp: App {
     @UIApplicationDelegateAdaptor(HormeAppDelegate.self) private var appDelegate
     @StateObject private var store = TaskStore.shared
-    init() { NowActivityController.install() }
+    init() {
+        NowActivityController.install()
+        #if DEBUG
+        MatrixLab.applyArguments()
+        #endif
+    }
     var body: some Scene {
         WindowGroup { RootView().environmentObject(store).tint(Palette.accent) }
     }

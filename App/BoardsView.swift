@@ -16,7 +16,10 @@ struct AllTasksView: View {
     @AppStorage("allTasksOrder") private var order = Order.project.rawValue
     /// A project opened from its flag: its page comes straight up here, not by way of the board.
     @State private var openedProject: ProjectRoute?
-    enum Order: String, CaseIterable { case project = "プロジェクト別", deadline = "締切が近い順" }
+    enum Order: String, CaseIterable { case project = "プロジェクト別", deadline = "締切が近い順", matrix = "マトリクス" }
+    /// The matrix trial (developer edition, switched on in 設定).
+    @AppStorage(MatrixLab.key) private var labOn = false
+    private var orders: [Order] { Edition.full && labOn ? Order.allCases : [.project, .deadline] }
     let onOpen: (AgendaItem) -> Void
     let onEditRoutine: (Routine) -> Void
 
@@ -104,7 +107,7 @@ struct AllTasksView: View {
         Text(store.isDemo ? "未完了 \(openCount)件。予定日や調子にかかわらず、すべてここにあります。横にスワイプすると削除できます。" : "未完了 \(openCount)件")
             .font(.caption).foregroundStyle(.secondary)
         HStack(spacing: 6) {
-            ForEach(Order.allCases, id: \.rawValue) { choice in
+            ForEach(orders, id: \.rawValue) { choice in
                 Button { withAnimation(.snappy) { order = choice.rawValue } } label: {
                     Text(choice.rawValue).font(.caption.weight(.bold))
                         .foregroundStyle(order == choice.rawValue ? Color.white : Color.secondary)
@@ -113,12 +116,14 @@ struct AllTasksView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(order == choice.rawValue ? .isSelected : [])
-                .accessibilityIdentifier("allOrder-\(choice == .project ? "project" : "deadline")")
+                .accessibilityIdentifier("allOrder-\(choice == .project ? "project" : choice == .deadline ? "deadline" : "matrix")")
             }
         }
         if open.isEmpty {
             ContentUnavailableView(search.isEmpty ? "タスクはありません" : "見つかりませんでした", systemImage: "checklist",
                                    description: Text(search.isEmpty ? "右下の＋から、タイトルだけで登録できます。" : "別の言葉で検索してみてください。"))
+        } else if order == Order.matrix.rawValue && orders.contains(.matrix) {
+            MatrixBoard(tasks: open, windowDays: deadlineWindow, onOpen: onOpen)
         } else if order == Order.deadline.rawValue {
             byDeadline(open)
         } else {

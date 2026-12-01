@@ -30,6 +30,7 @@ struct SettingsView: View {
                 NotificationSettingsSection()
                 LockScreenSection()
                 if Edition.full { ClaudeBridgeSection() }
+                if Edition.full { LabSection() }
                 Section {
                     NavigationLink { RoutineSettingsView() } label: {
                         LabeledContent("ルーティン", value: "\(store.notebook.routines.filter { !$0.isPaused }.count)件")
@@ -168,5 +169,25 @@ private struct LockScreenSection: View {
         } footer: {
             Text("通知の上に「いま」のカードを出します。iPhoneの決まりで12時間ほどで消え、今日の画面を開くと出し直します。")
         }
+    }
+}
+
+/// Trials in the developer edition only, each one off by default and back to the usual screens when off.
+@MainActor
+private struct LabSection: View {
+    @AppStorage(MatrixLab.key) private var matrix = false
+
+    var body: some View {
+        Section {
+            Toggle(isOn: $matrix) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("アイゼンハワー・マトリクス")
+                    Text("「いま」は「どれから片付ける？」で選び、「すべて」に4つの箱で見る表示が加わります")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityIdentifier("labMatrix")
+        } header: { Text("試験中（開発者版のみ）") }
+        footer: { Text("★と締切から仕分けるだけで、データは何も変えません。オフにすると、いつもの画面に戻ります。") }
     }
 }

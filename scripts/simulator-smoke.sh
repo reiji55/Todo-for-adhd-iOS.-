@@ -343,6 +343,13 @@ shot tutorial-week
 launch -uiTab 3 -uiTutorialStep 5 >/dev/null
 sleep 5
 shot tutorial-idea
+# The matrix trial (developer edition): どれから片付ける？ on いま, and すべて as four boxes.
+launch -uiTab 2 -uiMatrix >/dev/null
+sleep 4
+shot matrix-now
+launch -uiTab 0 -uiMatrix -uiAllMatrix >/dev/null
+sleep 4
+shot matrix-all
 # Last: starting a task leaves it running in the saved sample data.
 launch -uiTab 2 -uiFocus >/dev/null
 sleep 4

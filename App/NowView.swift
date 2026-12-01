@@ -11,6 +11,10 @@ struct NowView: View {
     @EnvironmentObject private var store: TaskStore
     @Environment(\.refreshClock) private var refreshClock
     @State private var energy: Energy = EnergyMemory.load()
+    /// The matrix trial (developer edition): どれから片付ける？ in place of 今の調子.
+    @AppStorage(MatrixLab.key) private var labOn = false
+    @State private var approach: NowApproach = NowApproach.load()
+    private var lab: Bool { Edition.full && labOn }
     /// The free stretch the condition was chosen in.
     @State private var chosenFor: String? = EnergyMemory.chosenFor()
     @State private var passed: [String] = PassedOver.load()
@@ -73,7 +77,7 @@ struct NowView: View {
         }
         .sheet(isPresented: $rolloverOpen) { RolloverSheet() }
         .sheet(isPresented: $candidatesOpen) {
-            CandidateSheet(energy: energy, onEnergy: setEnergy, passed: passed,
+            CandidateSheet(energy: energy, onEnergy: setEnergy, approach: lab ? approach : nil, onApproach: setApproach, passed: passed,
                            current: work.map { "task-\($0.taskID.uuidString)" } ?? chosen) { id in
                 withAnimation(.snappy) { chosen = id }
                 candidatesOpen = false
@@ -118,12 +122,12 @@ struct NowView: View {
                 // A task started on an earlier day is not still running this morning.
                 let running = work.flatMap { Calendar.current.isDate($0.startedAt, inSameDayAs: now) ? $0 : nil }
                 let stretch = NowPlan.freeStretch(in: book, now: now)
-                let picks = NowPlan.picks(in: book, energy: energy, now: now, passed: passed)
+                let picks = ordered(NowPlan.picks(in: book, energy: energy, now: now, passed: passed), in: book)
                 // Whether there is anything to offer at all, whatever the condition.
                 let offers = (energy == .any ? picks : NowPlan.picks(in: book, energy: .any, now: now))
                     .contains { $0.kind == .obligation || $0.kind == .candidate }
                 if let stretch, stretch.key != chosenFor, offers, running == nil, chosen == nil {
-                    FreeStretchCard(stretch: stretch, now: now) { setEnergy($0) }
+                    FreeStretchCard(stretch: stretch, now: now, onApproach: approachHandler) { setEnergy($0) }
                         .tutorialSpot(.nowCard, cornerRadius: 24)
                         .transition(.opacity)
                     flow(now: now, excluding: nil)
@@ -162,7 +166,7 @@ struct NowView: View {
                             .id(current.id)
                             .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                     } else if offers {
-                        NoMatchCard(energy: energy, stretch: stretch, now: now) { setEnergy($0) }
+                        NoMatchCard(energy: energy, stretch: stretch, now: now, onApproach: approachHandler) { setEnergy($0) }
                     } else {
                         NothingLeftCard(now: now)
                     }
@@ -179,7 +183,19 @@ struct NowView: View {
         HStack {
             Text(Self.dateTitle(now)).font(.subheadline.weight(.bold)).foregroundStyle(.secondary)
             Spacer()
-            if !closed {
+            if !closed && lab {
+                Menu {
+                    Picker("どれから", selection: Binding(get: { approach }, set: { setApproach($0) })) {
+                        ForEach(NowApproach.allCases) { Text($0.label).tag($0) }
+                    }
+                } label: {
+                    Text("どれから：\(approach.label)")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.primary)
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                }
+                .accessibilityLabel("どれから：\(approach.label)")
+            } else if !closed {
                 Menu {
                     Picker("今の調子", selection: Binding(get: { energy }, set: { setEnergy($0) })) {
                         ForEach(Energy.allCases) { Text($0.label).tag($0) }
@@ -209,6 +225,24 @@ struct NowView: View {
         PassedOver.save([])
     }
 
+    /// どれから片付ける？ answered: the order it sets, and the condition it stands for.
+    private func setApproach(_ value: NowApproach) {
+        approach = value
+        NowApproach.save(value)
+        setEnergy(value.energy)
+    }
+
+    /// どれから片付ける？ in the cards, while the trial is on.
+    private var approachHandler: ((NowApproach) -> Void)? {
+        guard lab else { return nil }
+        return { value in setApproach(value) }
+    }
+
+    /// The matrix trial's order, when it is on.
+    private func ordered(_ picks: [NowPick], in book: Notebook) -> [NowPick] {
+        lab ? approach.ordered(picks, in: book) : picks
+    }
+
     /// The free stretch is settled: its question is not asked again, also after the app is reopened.
     private func remember(_ key: String) {
         chosenFor = key
@@ -233,7 +267,7 @@ struct NowView: View {
         guard !store.isDemo, store.closedDay != DayKey.of(now) else { return nil }
         let book = store.notebook
         let running = work.flatMap { Calendar.current.isDate($0.startedAt, inSameDayAs: now) ? $0 : nil }
-        let picks = NowPlan.picks(in: book, energy: energy, now: now, passed: passed)
+        let picks = ordered(NowPlan.picks(in: book, energy: energy, now: now, passed: passed), in: book)
         guard let current = resolve(running.map { "task-\($0.taskID.uuidString)" } ?? chosen, in: picks, book: book)
         else { return nil }
         return NowActivityController.state(for: current, among: picks, store: store,
@@ -823,6 +857,8 @@ private struct EffortMeter: View {
 private struct FreeStretchCard: View {
     let stretch: FreeStretch
     let now: Date
+    /// The matrix trial: どれから片付ける？ in place of 今の調子.
+    var onApproach: ((NowApproach) -> Void)? = nil
     let onChoose: (Energy) -> Void
 
     var body: some View {
@@ -833,10 +869,15 @@ private struct FreeStretchCard: View {
                 Text(span).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
             }
             Divider().padding(.vertical, 2)
-            Text("今の調子は？").font(.subheadline.weight(.bold))
-            EnergyChoices(choices: [.high, .normal, .low, .any], onChoose: onChoose)
-            Text("選んだ調子より重いものは出さず、重いものから順に出します。指定なしは優先度の順です。")
-                .font(.caption).foregroundStyle(.secondary).onlyInDemo()
+            if let onApproach {
+                Text("どれから片付ける？").font(.subheadline.weight(.bold))
+                ApproachChoices(onChoose: onApproach)
+            } else {
+                Text("今の調子は？").font(.subheadline.weight(.bold))
+                EnergyChoices(choices: [.high, .normal, .low, .any], onChoose: onChoose)
+                Text("選んだ調子より重いものは出さず、重いものから順に出します。指定なしは優先度の順です。")
+                    .font(.caption).foregroundStyle(.secondary).onlyInDemo()
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
@@ -855,6 +896,7 @@ private struct NoMatchCard: View {
     let energy: Energy
     let stretch: FreeStretch?
     let now: Date
+    var onApproach: ((NowApproach) -> Void)? = nil
     let onChoose: (Energy) -> Void
 
     var body: some View {
@@ -866,9 +908,15 @@ private struct NoMatchCard: View {
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            Text("「\(energy.label)」に合うタスクはありません").font(.title3.weight(.bold))
-            Text("調子を変える").font(.caption).foregroundStyle(.secondary)
-            EnergyChoices(choices: [Energy.high, .normal, .low, .any].filter { $0 != energy }, onChoose: onChoose)
+            if let onApproach {
+                Text("すぐ終わるものはありません").font(.title3.weight(.bold))
+                Text("ほかの順で選ぶ").font(.caption).foregroundStyle(.secondary)
+                ApproachChoices(except: .light, onChoose: onApproach)
+            } else {
+                Text("「\(energy.label)」に合うタスクはありません").font(.title3.weight(.bold))
+                Text("調子を変える").font(.caption).foregroundStyle(.secondary)
+                EnergyChoices(choices: [Energy.high, .normal, .low, .any].filter { $0 != energy }, onChoose: onChoose)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
@@ -1316,6 +1364,9 @@ private struct CandidateSheet: View {
     @Environment(\.dismiss) private var dismiss
     let energy: Energy
     let onEnergy: (Energy) -> Void
+    /// The matrix trial's order; nil while it is off.
+    var approach: NowApproach? = nil
+    var onApproach: (NowApproach) -> Void = { _ in }
     let passed: [String]
     /// The one on the card now, left out of the list.
     let current: String?
@@ -1323,15 +1374,23 @@ private struct CandidateSheet: View {
 
     var body: some View {
         let shown = current ?? onCard
-        let picks = NowPlan.picks(in: store.notebook, energy: energy, now: Date(), passed: passed).filter { $0.id != shown }
+        let raw = NowPlan.picks(in: store.notebook, energy: energy, now: Date(), passed: passed)
+        let picks = (approach.map { $0.ordered(raw, in: store.notebook) } ?? raw).filter { $0.id != shown }
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    Picker("今の調子", selection: Binding(get: { energy }, set: onEnergy)) {
-                        ForEach(Energy.allCases) { Text($0.label).tag($0) }
+                    if let approach {
+                        Picker("どれから", selection: Binding(get: { approach }, set: onApproach)) {
+                            ForEach(NowApproach.allCases) { Text($0.shortLabel).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                    } else {
+                        Picker("今の調子", selection: Binding(get: { energy }, set: onEnergy)) {
+                            ForEach(Energy.allCases) { Text($0.label).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("candidateEnergy")
                     }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("candidateEnergy")
                     Text("選ぶと、いまのカードになります").font(.caption).foregroundStyle(.secondary).padding(.leading, 2)
                     if picks.isEmpty {
                         Text("この調子で出せる候補はありません。").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 12)
@@ -1354,7 +1413,8 @@ private struct CandidateSheet: View {
 
     /// With nothing picked by hand, the card shows the first pick: leave that one out too.
     private var onCard: String {
-        NowPlan.picks(in: store.notebook, energy: energy, now: Date(), passed: passed).first?.id ?? ""
+        let raw = NowPlan.picks(in: store.notebook, energy: energy, now: Date(), passed: passed)
+        return (approach.map { $0.ordered(raw, in: store.notebook) } ?? raw).first?.id ?? ""
     }
 
     private func row(_ pick: NowPick) -> some View {
