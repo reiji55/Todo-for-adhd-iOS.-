@@ -89,6 +89,8 @@ struct RootView: View {
             }
         }
         .overlay(alignment: .bottom) { undoToast }
+        // The tutorial: the screen dims around the place to try, with a balloon beside it.
+        .overlay { TutorialSpotlight(selectedTab: selectedTab) }
         .overlay {
             if splashing {
                 LaunchSplash { withAnimation(.easeOut(duration: 0.15)) { splashing = false } }
@@ -116,6 +118,9 @@ struct RootView: View {
                           onShowToday: { selectedTab = Tab.today.rawValue })
         }
         .sheet(isPresented: $settingsOpen) { SettingsView() }
+        // The tutorial's pictures, once the opening sprout has gone.
+        .fullScreenCover(isPresented: Binding(get: { tutorial.showsIntro && !splashing },
+                                              set: { if !$0 { tutorial.showsIntro = false } })) { TutorialIntro() }
         .sheet(item: $guide) { route in GuideSheet(cardID: route.id) }
         .alert("保存・読み込みのお知らせ", isPresented: Binding(
             get: { !presenting && store.error != nil },

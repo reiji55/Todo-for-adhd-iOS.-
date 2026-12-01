@@ -334,6 +334,15 @@ shot day-closed
 launch -uiTab 2 -uiTutorial >/dev/null
 sleep 5
 shot tutorial
+launch -uiTab 2 -uiTutorialIntro >/dev/null
+sleep 6
+shot tutorial-intro
+launch -uiTab 1 -uiTutorialStep 3 >/dev/null
+sleep 5
+shot tutorial-week
+launch -uiTab 3 -uiTutorialStep 5 >/dev/null
+sleep 5
+shot tutorial-idea
 # Last: starting a task leaves it running in the saved sample data.
 launch -uiTab 2 -uiFocus >/dev/null
 sleep 4

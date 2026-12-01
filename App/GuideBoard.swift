@@ -94,7 +94,7 @@ struct GuideBoardView: View {
         .background(Palette.paper)
         .searchable(text: $search, prompt: "名前・中身を検索")
         .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
-            ContextAddButton { adding = true }
+            ContextAddButton { adding = true }.tutorialSpot(.contextAdd, circle: true)
                 .accessibilityIdentifier("addBoardItem")
                 .accessibilityHint("プロジェクトかカードを追加します")
                 .padding(.trailing, 20).padding(.bottom, 10)

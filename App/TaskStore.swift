@@ -251,6 +251,12 @@ final class TaskStore: ObservableObject {
         closedDay = nil
     }
 
+    /// The tutorial's practice tasks, into the demo only.
+    func addPracticeTasks(_ tasks: [TaskItem]) {
+        guard isDemo else { return }
+        notebook.tasks.append(contentsOf: tasks)
+    }
+
     func endDemo() {
         guard isDemo else { return }
         isDemo = false

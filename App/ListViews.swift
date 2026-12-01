@@ -103,7 +103,7 @@ struct ListsView: View {
         .onChange(of: store.notebook.lists) { _, _ in if dragging == nil { order = nil } }
         .background(Palette.paper)
         .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
-            ContextAddButton { naming = true }
+            ContextAddButton { naming = true }.tutorialSpot(.contextAdd, circle: true)
                 .accessibilityLabel("リストを追加")
                 .accessibilityIdentifier("addList")
                 .padding(.trailing, 20).padding(.bottom, 10)

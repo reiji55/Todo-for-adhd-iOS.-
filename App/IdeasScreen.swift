@@ -82,7 +82,7 @@ struct IdeasView: View {
         }
         .background(Palette.paper)
         .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
-            ContextAddButton { writing = true }
+            ContextAddButton { writing = true }.tutorialSpot(.contextAdd, circle: true)
                 .accessibilityLabel("アイデアを追加")
                 .accessibilityIdentifier("addIdea")
                 .padding(.trailing, 20).padding(.bottom, 10)

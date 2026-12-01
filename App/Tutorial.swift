@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The guided first run: in demo mode, a card under the title bar says what to try next, the place to try it
-/// glows, and the step moves on by itself once it has been done (or with 次へ). It starts by itself the first
+/// The guided first run: three pictures of what Horme is for, then, in demo mode with a few practice tasks
+/// whose names say what to do with them, the screen dims around the place to try and a balloon beside it says
+/// what to do. The step moves on by itself once it has been done (or with 次へ). It starts by itself the first
 /// time Horme opens with nothing in it, picks up where it was left if Horme was closed half way, and スキップ ends
 /// it at once, demo and all.
 @MainActor
@@ -27,6 +28,7 @@ final class Tutorial: ObservableObject {
             case .add: return .addButton
             case .now: return .nowCard
             case .timetable: return .timetableLink
+            case .idea, .list, .project: return .contextAdd
             default: return nil
             }
         }
@@ -50,10 +52,10 @@ final class Tutorial: ObservableObject {
             case .add: return "右下の ⊕ をタップして、やることを1つ書いてみましょう。タイトルだけで足せます。"
             case .now: return "「いま」には、次にやることが1つだけ出ます。「始める」を押して、終わったら完了にしてみましょう。"
             case .timetable: return "「今日の流れ」をタップすると、一日の予定と空き時間が時間割で見えます。"
-            case .week: return "下の「カレンダー」を開いて、予定を長押しし、別の日や時間帯へ動かしてみましょう。"
-            case .pieces: return "「すべて」でタスクを開き、「子タスクに分ける」に書いてみましょう。何から始めるかがはっきりします。"
-            case .idea: return "「ストック」のアイデアに、思いついたことを書き留めましょう。やると決めたらタスクにできます。"
-            case .list: return "ストックの「リスト」で右下の ＋ からリストを作り、項目を1つ足してみましょう。買う物や行きたい所をためておけます。"
+            case .week: return "「練習：長押しして別の日へ動かす」を長押しして、別の日や時間帯の棚へ動かしてみましょう。"
+            case .pieces: return "「練習：開いて子タスクに分ける」をタップして開き、子タスクを1つ書いてみましょう。何から始めるかがはっきりします。"
+            case .idea: return "右下の ＋ から、思いついたことを1つ書き留めましょう。やると決めたらタスクにできます。"
+            case .list: return "上で「リスト」に切り替えて、右下の ＋ からリストを作り、項目を1つ足してみましょう。"
             case .project: return "「ボード」の右下の ＋ からプロジェクトを作ってみましょう。目標までの道のりが山で見えます。"
             case .finish: return "「はじめる」で、ここで試した内容は消えて、まっさらな状態から始まります。もう少し触りたいときは、このまま続けられます。"
             }
@@ -62,6 +64,8 @@ final class Tutorial: ObservableObject {
 
     enum Spot: Hashable {
         case addButton, nowCard, timetableLink
+        /// The ＋ at the lower right of ストック and ボード.
+        case contextAdd
         case tab(RootView.Tab)
     }
 
@@ -72,6 +76,15 @@ final class Tutorial: ObservableObject {
     @Published private(set) var step: Step?
     /// A moment of "できました" before the next step comes.
     @Published private(set) var done = false
+    /// The three pictures before the first step.
+    @Published var showsIntro = false
+    /// Where on the screen each place to try is, as the screens report it while it is lit.
+    @Published private(set) var spotFrames: [Spot: CGRect] = [:]
+
+    func place(_ spot: Spot, at frame: CGRect?) {
+        guard spotFrames[spot] != frame else { return }
+        if let frame { spotFrames[spot] = frame } else { spotFrames[spot] = nil }
+    }
 
     private var baseline = Counts()
     private static let stepKey = "horme.tutorial.step"
@@ -95,7 +108,13 @@ final class Tutorial: ObservableObject {
         let defaults = UserDefaults.standard
         #if DEBUG
         // For the screenshot of the first step.
-        if ProcessInfo.processInfo.arguments.contains("-uiTutorial") { begin(at: .add, store: store); return }
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-uiTutorialIntro") { begin(at: .add, store: store); showsIntro = true; return }
+        if let index = arguments.firstIndex(of: "-uiTutorialStep"), index + 1 < arguments.count,
+           let number = Int(arguments[index + 1]), let step = Step(rawValue: number) {
+            begin(at: step, store: store); return
+        }
+        if arguments.contains("-uiTutorial") { begin(at: .add, store: store); return }
         #endif
         guard !isRunning, !defaults.bool(forKey: Self.finishedKey), !store.loadFailed else { return }
         // Tests and screenshots start Horme with their own arguments and their own data.
@@ -107,11 +126,14 @@ final class Tutorial: ObservableObject {
         }
         let saved = Step(rawValue: defaults.integer(forKey: Self.stepKey)) ?? .add
         begin(at: saved, store: store)
+        // The pictures come first, the first time only; picking up half way goes straight on.
+        if saved == .add { showsIntro = true }
     }
 
     /// From the start, from 設定.
     func restart(store: TaskStore) {
         begin(at: .add, store: store)
+        showsIntro = true
         // After begin: ending a demo already running marks the tutorial finished on the way.
         UserDefaults.standard.set(false, forKey: Self.finishedKey)
     }
@@ -120,8 +142,20 @@ final class Tutorial: ObservableObject {
         // Empty, not the samples: a sample event or routine at this hour would hold the いま card.
         if store.isDemo { store.endDemo() }
         store.startDemo(samples: false)
+        store.addPracticeTasks(Self.practice(now: Date()))
         tabRequest = first.tab
         show(first, book: store.notebook)
+    }
+
+    /// Practice tasks whose names say what to try with them: one with a time today to move to another day
+    /// (the week step), and one to split into pieces (the すべて step).
+    static func practice(now: Date) -> [TaskItem] {
+        let calendar = Calendar.current
+        let hour = min(21, calendar.component(.hour, from: now) + 2)
+        return [
+            TaskItem(title: "練習：長押しして別の日へ動かす", plannedAt: now, scheduledTime: "\(hour):00-\(hour):30", effort: .light),
+            TaskItem(title: "練習：開いて子タスクに分ける", effort: .medium)
+        ]
     }
 
     /// スキップ, or demo mode ended another way: the tutorial is over and does not come back by itself.
@@ -197,6 +231,7 @@ final class Tutorial: ObservableObject {
     }
 
     private func finish() {
+        showsIntro = false
         UserDefaults.standard.set(true, forKey: Self.finishedKey)
         UserDefaults.standard.removeObject(forKey: Self.stepKey)
         withAnimation(.snappy) {
@@ -244,7 +279,8 @@ final class Tutorial: ObservableObject {
     }
 }
 
-/// The card under the title bar while the tutorial runs, in place of the demo-mode bar.
+/// The strip under the title bar while the tutorial runs, in place of the demo-mode bar: how far along it is,
+/// 次へ and スキップ. What to do is said in a balloon beside the place to try (TutorialSpotlight).
 @MainActor
 struct TutorialCard: View {
     @EnvironmentObject private var store: TaskStore
@@ -253,66 +289,35 @@ struct TutorialCard: View {
 
     var body: some View {
         let total = Tutorial.Step.allCases.count - 1
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(step == .finish ? "チュートリアル" : "チュートリアル \(step.rawValue + 1)/\(total)")
-                    .font(.caption2.weight(.bold)).foregroundStyle(.white.opacity(0.85))
-                Spacer(minLength: 4)
-                if step != .finish {
-                    Button("スキップ") { tutorial.stop(store: store) }
-                        .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
-                        .accessibilityHint("チュートリアルとデモモードを終えます")
-                        .accessibilityIdentifier("tutorialSkip")
+        HStack(spacing: 10) {
+            HStack(spacing: 3) {
+                ForEach(0..<total, id: \.self) { index in
+                    Capsule().fill(Color.white.opacity(index < step.rawValue || (index == step.rawValue && tutorial.done) ? 0.95
+                                                       : (index == step.rawValue ? 0.6 : 0.28)))
+                        .frame(width: 14, height: 4)
                 }
             }
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if tutorial.done {
-                    Image(systemName: "checkmark.circle.fill").transition(.scale.combined(with: .opacity))
+            .accessibilityElement()
+            .accessibilityLabel(step == .finish ? "チュートリアル" : "チュートリアル \(step.rawValue + 1)/\(total)")
+            Text("試した内容は保存されません").font(.caption2).foregroundStyle(.white.opacity(0.75)).lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 4)
+            if step != .finish {
+                Button { tutorial.next(book: store.notebook) } label: {
+                    Text("次へ").font(.caption.weight(.bold)).padding(.horizontal, 12).frame(minHeight: 28)
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.7)))
                 }
-                Text(tutorial.done ? "できました" : step.title).font(.subheadline.weight(.heavy))
-            }
-            .foregroundStyle(.white)
-            if !tutorial.done {
-                Text(step.detail).font(.caption).foregroundStyle(.white.opacity(0.92))
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("（チュートリアルのデータは保存されません）").font(.caption2).foregroundStyle(.white.opacity(0.7))
-                HStack(spacing: 10) {
-                    if step == .finish {
-                        Button { tutorial.keepPlaying() } label: {
-                            Text("もう少し触る").font(.caption.weight(.semibold)).padding(.horizontal, 12).frame(minHeight: 32)
-                        }
-                        .foregroundStyle(.white)
-                        Spacer(minLength: 0)
-                        Button { tutorial.complete(store: store) } label: {
-                            Text("はじめる").font(.caption.weight(.heavy)).padding(.horizontal, 16).frame(minHeight: 32)
-                                .background(Color.white, in: Capsule())
-                        }
-                        .foregroundStyle(Palette.accent)
-                        .accessibilityIdentifier("tutorialBegin")
-                    } else {
-                        // Progress, as dots.
-                        HStack(spacing: 4) {
-                            ForEach(0..<total, id: \.self) { index in
-                                Circle().fill(Color.white.opacity(index <= step.rawValue ? 0.95 : 0.35)).frame(width: 5, height: 5)
-                            }
-                        }
-                        .accessibilityHidden(true)
-                        Spacer(minLength: 0)
-                        Button { tutorial.next(book: store.notebook) } label: {
-                            Text("次へ").font(.caption.weight(.bold)).padding(.horizontal, 14).frame(minHeight: 30)
-                                .overlay(Capsule().strokeBorder(Color.white.opacity(0.7)))
-                        }
-                        .foregroundStyle(.white)
-                        .accessibilityHint("この手順を飛ばします")
-                        .accessibilityIdentifier("tutorialNext")
-                    }
-                }
+                .foregroundStyle(.white)
+                .accessibilityHint("この手順を飛ばします")
+                .accessibilityIdentifier("tutorialNext")
+                Button("スキップ") { tutorial.stop(store: store) }
+                    .font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.9))
+                    .accessibilityHint("チュートリアルとデモモードを終えます")
+                    .accessibilityIdentifier("tutorialSkip")
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, 14).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.15), radius: 6, y: 3)
+        .background(Palette.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 6)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tutorialCard")
@@ -333,7 +338,19 @@ private struct TutorialSpotRing: ViewModifier {
 
     func body(content: Content) -> some View {
         let lit = tutorial.spot(on: tab ?? selectedTab) == spot
-        content.overlay {
+        content
+        // Where it is, for the dimming around it and the balloon beside it.
+        .background {
+            if lit {
+                GeometryReader { geometry in
+                    Color.clear
+                        .onAppear { tutorial.place(spot, at: geometry.frame(in: .global)) }
+                        .onChange(of: geometry.frame(in: .global)) { _, frame in tutorial.place(spot, at: frame) }
+                        .onDisappear { tutorial.place(spot, at: nil) }
+                }
+            }
+        }
+        .overlay {
             if lit {
                 Group {
                     if circle { Circle().strokeBorder(Palette.accent, lineWidth: 3) }
