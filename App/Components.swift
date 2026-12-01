@@ -4,8 +4,8 @@ import UIKit
 /// The task-3days palette. A name always gets the same color, so a project's tag, its board card
 /// and its blocks on the week grid read as one thing.
 enum ProjectColor {
-    private static let light: [UInt32] = [0x3b6fd4, 0xc2571f, 0x2f8f6b, 0x8a4fbf, 0xb0345c, 0x5c7a1e, 0x1f7f9c, 0x8a6a1f]
-    private static let dark: [UInt32] = [0x7fa9ff, 0xff9d5c, 0x4fd3a0, 0xc48cf5, 0xff7f9f, 0xb8d858, 0x5ccbe8, 0xe8b85c]
+    private static let light = ProjectPalette.light
+    private static let dark = ProjectPalette.dark
 
     /// FNV-1a over the normalized name: stable across launches and devices, unlike `hashValue`.
     static func index(for name: String) -> Int? {

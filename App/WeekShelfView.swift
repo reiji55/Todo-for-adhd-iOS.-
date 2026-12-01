@@ -47,6 +47,9 @@ struct WeekShelfView: View {
     @State private var focus: SheetFocus?
     @State private var carry: Carry?
     @State private var rowFrames: [Date: CGRect] = [:]
+    /// The month instead of the week: the names of a whole month at a glance.
+    @AppStorage("horme.calendarMonth") private var monthMode = false
+    @State private var month = MonthCalendarView.firstOfMonth(Date())
     @Environment(\.selectedTab) private var selectedTab
     let onOpen: (AgendaItem) -> Void
     let onAdd: (Date) -> Void
@@ -77,7 +80,11 @@ struct WeekShelfView: View {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("-uiWeekSheetOpen") { detent = .half }
             if ProcessInfo.processInfo.arguments.contains("-uiWeekSheetFull") { detent = .full }
+            if ProcessInfo.processInfo.arguments.contains("-uiCalendarMonth") { monthMode = true }
             #endif
+        }
+        .onChange(of: monthMode) { _, isMonth in
+            if isMonth { month = MonthCalendarView.firstOfMonth(selectedDay) }
         }
     }
 
@@ -99,10 +106,17 @@ struct WeekShelfView: View {
                 VStack(spacing: 0) {
                     header(now: now)
                     ScrollView {
-                        shelf(now: now)
-                            .padding(.horizontal, 8)
-                            .padding(.bottom, Self.peekHeight + 76)
-                            .frame(maxWidth: 760).frame(maxWidth: .infinity)
+                        if monthMode {
+                            MonthCalendarView(month: $month, now: now, selected: selectedDay) { pick($0) }
+                                .padding(.horizontal, 6).padding(.top, 6)
+                                .padding(.bottom, Self.peekHeight + 76)
+                                .frame(maxWidth: 760).frame(maxWidth: .infinity)
+                        } else {
+                            shelf(now: now)
+                                .padding(.horizontal, 8)
+                                .padding(.bottom, Self.peekHeight + 76)
+                                .frame(maxWidth: 760).frame(maxWidth: .infinity)
+                        }
                     }
                 }
                 .opacity(1 - 0.6 * min(1, Double((visible - Self.peekHeight) / max(1, half - Self.peekHeight))))
@@ -130,14 +144,18 @@ struct WeekShelfView: View {
         let last = days.last ?? weekStart
         let isThisWeek = Calendar.current.isDate(weekStart, inSameDayAs: WeekView.monday(of: now))
         return HStack(spacing: 4) {
-            Button { shift(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 40) }
-                .accessibilityLabel("前の週")
-            Text("\(weekStart.formatted(.dateTime.month().day())) – \(last.formatted(.dateTime.month().day()))")
-                .font(.subheadline.weight(.semibold)).monospacedDigit()
-            Button { shift(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 40) }
-                .accessibilityLabel("次の週")
-            Spacer()
-            if !isThisWeek {
+            if monthMode {
+                MonthTitle(month: $month)
+            } else {
+                Button { shift(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 40) }
+                    .accessibilityLabel("前の週")
+                Text("\(weekStart.formatted(.dateTime.month().day())) – \(last.formatted(.dateTime.month().day()))")
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                Button { shift(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 40) }
+                    .accessibilityLabel("次の週")
+            }
+            Spacer(minLength: 4)
+            if !monthMode && !isThisWeek {
                 Button("今週") {
                     withAnimation(.snappy) {
                         weekStart = WeekView.monday(of: now)
@@ -146,8 +164,20 @@ struct WeekShelfView: View {
                     }
                 }.font(.subheadline)
             }
+            CalendarModePicker(monthMode: $monthMode)
         }
         .padding(.horizontal, 8)
+    }
+
+    /// A day tapped in the month: its hours come up in the sheet, and the week behind it turns to it.
+    private func pick(_ day: Date) {
+        UISelectionFeedbackGenerator().selectionChanged()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+            selectedDay = Calendar.current.startOfDay(for: day)
+            weekStart = WeekView.monday(of: day)
+            focus = nil
+            detent = .half
+        }
     }
 
     private func shift(_ weeks: Int) {

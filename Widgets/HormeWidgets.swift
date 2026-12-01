@@ -10,6 +10,9 @@ struct HormeWidgets: WidgetBundle {
         TaskQuickAddWidget()
         IdeaQuickAddWidget()
         QuickAddPairWidget()
+        ScheduleWidget()
+        WeekScheduleWidget()
+        MonthScheduleWidget()
         NowLiveActivity()
         if #available(iOSApplicationExtension 18.0, *) {
             TaskQuickAddControl()

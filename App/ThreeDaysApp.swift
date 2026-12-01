@@ -47,7 +47,7 @@ struct RootView: View {
     /// 今日 sits in the middle, where the thumb rests; the app always opens on it.
     enum Tab: Int, CaseIterable {
         case all, week, today, ideas, board
-        var title: String { ["すべて", "週", "今日", "ストック", "ボード"][rawValue] }
+        var title: String { ["すべて", "カレンダー", "今日", "ストック", "ボード"][rawValue] }
         var icon: String { ["square.3.layers.3d", "calendar", "sun.max", "lightbulb", "rectangle.split.2x2"][rawValue] }
     }
     @EnvironmentObject private var store: TaskStore
@@ -123,7 +123,11 @@ struct RootView: View {
         )) { Button("閉じる", role: .cancel) { store.error = nil } } message: { Text(store.error ?? "") }
         .modifier(ShareJoinAlert(enabled: editor == nil && !focusOpen && !settingsOpen))
         // Widgets open horme://add/task or /idea; the Control Center buttons leave a request instead.
-        .onOpenURL { url in if let link = QuickAddLink(url: url) { openQuickAdd(link) } }
+        .onOpenURL { url in
+            if let link = QuickAddLink(url: url) { openQuickAdd(link) }
+            // A schedule widget: the calendar.
+            else if url == ScheduleSnapshot.openURL { selectedTab = Tab.week.rawValue }
+        }
         .onReceive(NotificationCenter.default.publisher(for: QuickAddLink.requested)) { _ in takeQuickAddRequest() }
         .onAppear {
             store.setForeground(phase == .active)
@@ -231,7 +235,7 @@ struct RootView: View {
                 WeekShelfView(onOpen: open, onAdd: { quickAdd = QuickAddRoute(day: $0) },
                               onPick: { quickAdd = QuickAddRoute(day: $1, kind: $0) })
             } else {
-                WeekView(onOpen: open, onAdd: { quickAdd = QuickAddRoute(day: $0) })
+                TabletCalendarView(onOpen: open, onAdd: { quickAdd = QuickAddRoute(day: $0) })
                     .overlay(alignment: .bottomTrailing) {
                         FloatingAddButton { quickAdd = QuickAddRoute(day: nil, kind: $0) }.tutorialSpot(.addButton, circle: true)
                             .padding(.trailing, 20).padding(.bottom, 10)

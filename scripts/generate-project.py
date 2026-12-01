@@ -29,6 +29,7 @@ shareSources.append(add('sharebuild:Sources/TaskCore/MapLink.swift', isa='PBXBui
 shared = filegroup('shared', 'Shared', targets=('app', 'widgets'))
 widgets = filegroup('widgets', 'Widgets', targets=('widgets',))
 objects[widgets]['children'].append(add('Widgets/Info.plist', isa='PBXFileReference', lastKnownFileType='text.plist.xml', path='Info.plist', sourceTree='<group>'))
+objects[widgets]['children'].append(add('Widgets/Widgets.entitlements', isa='PBXFileReference', lastKnownFileType='text.plist.entitlements', path='Widgets.entitlements', sourceTree='<group>'))
 # The share inbox is read by the app and written by the share extension (Horme in other apps' share sheets).
 inbox = filegroup('inbox', 'Inbox', targets=('app', 'share'))
 share = filegroup('share', 'Share', targets=('share',))
@@ -68,7 +69,7 @@ for mode in ['Debug', 'Release']:
     if EDITION == 'store':
         settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS'] = 'HORME_STORE $(inherited)'
     targetConfigs.append(add('target:' + mode, isa='XCBuildConfiguration', name=mode, buildSettings=settings))
-    widgetSettings = {'APPLICATION_EXTENSION_API_ONLY':'YES', 'CODE_SIGN_STYLE':'Automatic', 'CURRENT_PROJECT_VERSION':'1', 'GENERATE_INFOPLIST_FILE':'YES', 'INFOPLIST_FILE':'Widgets/Info.plist', 'INFOPLIST_KEY_CFBundleDisplayName':'Horme', 'LD_RUNPATH_SEARCH_PATHS':['$(inherited)', '@executable_path/Frameworks', '@executable_path/../../Frameworks'], 'MARKETING_VERSION':VERSION, 'PRODUCT_BUNDLE_IDENTIFIER':ID_BASE + '.widgets', 'HORME_ID_BASE':ID_BASE, 'PRODUCT_NAME':'$(TARGET_NAME)', 'SKIP_INSTALL':'YES', 'SUPPORTED_PLATFORMS':'iphoneos iphonesimulator', 'SUPPORTS_MACCATALYST':'NO', 'TARGETED_DEVICE_FAMILY':'1,2', 'SWIFT_EMIT_LOC_STRINGS':'YES'}
+    widgetSettings = {'APPLICATION_EXTENSION_API_ONLY':'YES', 'CODE_SIGN_STYLE':'Automatic', 'CURRENT_PROJECT_VERSION':'1', 'GENERATE_INFOPLIST_FILE':'YES', 'INFOPLIST_FILE':'Widgets/Info.plist', 'CODE_SIGN_ENTITLEMENTS':'Widgets/Widgets.entitlements', 'INFOPLIST_KEY_CFBundleDisplayName':'Horme', 'LD_RUNPATH_SEARCH_PATHS':['$(inherited)', '@executable_path/Frameworks', '@executable_path/../../Frameworks'], 'MARKETING_VERSION':VERSION, 'PRODUCT_BUNDLE_IDENTIFIER':ID_BASE + '.widgets', 'HORME_ID_BASE':ID_BASE, 'PRODUCT_NAME':'$(TARGET_NAME)', 'SKIP_INSTALL':'YES', 'SUPPORTED_PLATFORMS':'iphoneos iphonesimulator', 'SUPPORTS_MACCATALYST':'NO', 'TARGETED_DEVICE_FAMILY':'1,2', 'SWIFT_EMIT_LOC_STRINGS':'YES'}
     if EDITION == 'store':
         widgetSettings['SWIFT_ACTIVE_COMPILATION_CONDITIONS'] = 'HORME_STORE $(inherited)'
     widgetConfigs.append(add('widget:' + mode, isa='XCBuildConfiguration', name=mode, buildSettings=widgetSettings))

@@ -388,6 +388,24 @@
 			<key>fileRef</key>
 			<string>DB8C95ABD8FEB51FE5411A88</string>
 		</dict>
+		<key>2FAB86B67796EBE153B65E59</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>path</key>
+			<string>MonthCalendarView.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>5E721E78A301CF05C014204E</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>2FAB86B67796EBE153B65E59</string>
+		</dict>
 		<key>5D94E39A7D2B5A745A88C030</key>
 		<dict>
 			<key>isa</key>
@@ -531,6 +549,24 @@
 			<string>PBXBuildFile</string>
 			<key>fileRef</key>
 			<string>1230A3660298F0563A3416FA</string>
+		</dict>
+		<key>F818DB0A9282927ABDE50DAB</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>path</key>
+			<string>ScheduleSnapshotWriter.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>C48A52C7BDF8D034F0C5D96B</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>F818DB0A9282927ABDE50DAB</string>
 		</dict>
 		<key>FC89C398383BAACF950D819D</key>
 		<dict>
@@ -869,6 +905,7 @@
 				<string>C371F96DEAA3AC2F3E48AEEB</string>
 				<string>9D43848887684AD4C8ADB13B</string>
 				<string>DB8C95ABD8FEB51FE5411A88</string>
+				<string>2FAB86B67796EBE153B65E59</string>
 				<string>5D94E39A7D2B5A745A88C030</string>
 				<string>9ECD72EC3BF42A6C8824D997</string>
 				<string>5548F3958C79240BDAFE493B</string>
@@ -877,6 +914,7 @@
 				<string>B4FFEF2DE3F6196A75A8412A</string>
 				<string>6CDDF72F14E5BAD3AA595670</string>
 				<string>1230A3660298F0563A3416FA</string>
+				<string>F818DB0A9282927ABDE50DAB</string>
 				<string>FC89C398383BAACF950D819D</string>
 				<string>1CFAC9C7449483FF521BB6C7</string>
 				<string>348C80DB98B5530E1DC809E5</string>
@@ -1393,6 +1431,31 @@
 			<key>fileRef</key>
 			<string>5E784A81C777DCD3D41C806E</string>
 		</dict>
+		<key>A38EA63577718D3F895AC1B9</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>path</key>
+			<string>ScheduleSnapshot.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>B50EC7FB68E74F1FBA6816EE</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>A38EA63577718D3F895AC1B9</string>
+		</dict>
+		<key>4CCE6F1AE693E0A677D3363C</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>A38EA63577718D3F895AC1B9</string>
+		</dict>
 		<key>96D769BC4B168CF43694BFD2</key>
 		<dict>
 			<key>isa</key>
@@ -1431,6 +1494,7 @@
 				<string>DAA5FE2F596CD9D0A80A8790</string>
 				<string>B39DAB2E7FEA26B3BFA63B08</string>
 				<string>5E784A81C777DCD3D41C806E</string>
+				<string>A38EA63577718D3F895AC1B9</string>
 				<string>96D769BC4B168CF43694BFD2</string>
 			</array>
 		</dict>
@@ -1470,6 +1534,24 @@
 			<key>fileRef</key>
 			<string>8A03BEC69D2EBD153A1BFB3D</string>
 		</dict>
+		<key>65799D0205E7F0FDF037E316</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>path</key>
+			<string>ScheduleWidgets.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>BBB9E5A55B6339BFC8B68C2D</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+			<key>fileRef</key>
+			<string>65799D0205E7F0FDF037E316</string>
+		</dict>
 		<key>2D8BA804C79141991B71B2A9</key>
 		<dict>
 			<key>isa</key>
@@ -1482,7 +1564,9 @@
 			<array>
 				<string>3562AE4C6BFCF0DD420AC77D</string>
 				<string>8A03BEC69D2EBD153A1BFB3D</string>
+				<string>65799D0205E7F0FDF037E316</string>
 				<string>E81B39B863BE773D8B0C646D</string>
+				<string>2B5791FBD78EBF76CFC36198</string>
 			</array>
 		</dict>
 		<key>E81B39B863BE773D8B0C646D</key>
@@ -1493,6 +1577,17 @@
 			<string>text.plist.xml</string>
 			<key>path</key>
 			<string>Info.plist</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>2B5791FBD78EBF76CFC36198</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>text.plist.entitlements</string>
+			<key>path</key>
+			<string>Widgets.entitlements</string>
 			<key>sourceTree</key>
 			<string>&lt;group&gt;</string>
 		</dict>
@@ -1821,6 +1916,7 @@
 				<string>52F709755577AFF8922CBBC6</string>
 				<string>D8B6559C59E259F4BF516366</string>
 				<string>568044F21F3B8BC359AC61D6</string>
+				<string>5E721E78A301CF05C014204E</string>
 				<string>E006F41FD741337DEFED01E2</string>
 				<string>160205422030AF27AD45ED0F</string>
 				<string>250EBCED29BE7231CF429FED</string>
@@ -1829,6 +1925,7 @@
 				<string>753ED7B7F3494D0ED6FE4AA4</string>
 				<string>51ECD113769314AB421E88F1</string>
 				<string>A6A64AAE4E724728DC43998C</string>
+				<string>C48A52C7BDF8D034F0C5D96B</string>
 				<string>C733C6442A281599567C6C83</string>
 				<string>B8F1B79079BE50D5FAD32251</string>
 				<string>FFA4503F2922DC1EA21BD521</string>
@@ -1870,6 +1967,7 @@
 				<string>9728FBA6C6AC4C291DBBA8EA</string>
 				<string>C6EA1E545D18FEA2E749E962</string>
 				<string>FDA9C176884170C492B3E888</string>
+				<string>B50EC7FB68E74F1FBA6816EE</string>
 				<string>8D73982543C6D7DCCDABA973</string>
 				<string>42B437F9D51755E6D019E058</string>
 				<string>D0F899A8DC9F5506FB5CC37D</string>
@@ -1951,9 +2049,11 @@
 				<string>5FAD61E19ADA86ECA6B0B927</string>
 				<string>9466E48F14B5828456932A9E</string>
 				<string>BCC71E80FAC7C5C1403F191E</string>
+				<string>4CCE6F1AE693E0A677D3363C</string>
 				<string>552E7E7925205BC6862A41FF</string>
 				<string>3A0B0681F4C9857B2C637643</string>
 				<string>AF9440C06B76BE075A22B952</string>
+				<string>BBB9E5A55B6339BFC8B68C2D</string>
 			</array>
 			<key>runOnlyForDeploymentPostprocessing</key>
 			<string>0</string>
@@ -2099,6 +2199,8 @@
 				<string>YES</string>
 				<key>INFOPLIST_FILE</key>
 				<string>Widgets/Info.plist</string>
+				<key>CODE_SIGN_ENTITLEMENTS</key>
+				<string>Widgets/Widgets.entitlements</string>
 				<key>INFOPLIST_KEY_CFBundleDisplayName</key>
 				<string>Horme</string>
 				<key>LD_RUNPATH_SEARCH_PATHS</key>
@@ -2145,6 +2247,8 @@
 				<string>YES</string>
 				<key>INFOPLIST_FILE</key>
 				<string>Share/Info.plist</string>
+				<key>CODE_SIGN_ENTITLEMENTS</key>
+				<string>Share/Share.entitlements</string>
 				<key>INFOPLIST_KEY_CFBundleDisplayName</key>
 				<string>Horme</string>
 				<key>LD_RUNPATH_SEARCH_PATHS</key>
@@ -2171,8 +2275,6 @@
 				<string>1,2</string>
 				<key>SWIFT_EMIT_LOC_STRINGS</key>
 				<string>YES</string>
-				<key>CODE_SIGN_ENTITLEMENTS</key>
-				<string>Share/Share.entitlements</string>
 			</dict>
 		</dict>
 		<key>5283471FF90C511CFE244FFF</key>
@@ -2288,6 +2390,8 @@
 				<string>YES</string>
 				<key>INFOPLIST_FILE</key>
 				<string>Widgets/Info.plist</string>
+				<key>CODE_SIGN_ENTITLEMENTS</key>
+				<string>Widgets/Widgets.entitlements</string>
 				<key>INFOPLIST_KEY_CFBundleDisplayName</key>
 				<string>Horme</string>
 				<key>LD_RUNPATH_SEARCH_PATHS</key>
@@ -2334,6 +2438,8 @@
 				<string>YES</string>
 				<key>INFOPLIST_FILE</key>
 				<string>Share/Info.plist</string>
+				<key>CODE_SIGN_ENTITLEMENTS</key>
+				<string>Share/Share.entitlements</string>
 				<key>INFOPLIST_KEY_CFBundleDisplayName</key>
 				<string>Horme</string>
 				<key>LD_RUNPATH_SEARCH_PATHS</key>
@@ -2360,8 +2466,6 @@
 				<string>1,2</string>
 				<key>SWIFT_EMIT_LOC_STRINGS</key>
 				<string>YES</string>
-				<key>CODE_SIGN_ENTITLEMENTS</key>
-				<string>Share/Share.entitlements</string>
 			</dict>
 		</dict>
 		<key>389E3AB3166B5E85D4DB22E9</key>

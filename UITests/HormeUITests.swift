@@ -43,7 +43,7 @@ final class HormeUITests: XCTestCase {
         for bar in app.navigationBars.allElementsBoundByIndex where bar.isHittable {
             viewport.origin.y = max(viewport.minY, bar.frame.maxY)
         }
-        let tabNames = ["すべて", "週", "ストック", "ボード"]
+        let tabNames = ["すべて", "カレンダー", "ストック", "ボード"]
         let regularTabs = app.buttons.matching(NSPredicate(format: "label IN %@", tabNames))
             .allElementsBoundByIndex.filter {
             $0.isHittable && $0.frame.height >= 40

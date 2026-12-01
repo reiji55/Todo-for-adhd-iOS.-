@@ -24,6 +24,7 @@ final class TaskStore: ObservableObject {
         // task timer; they become child tasks as soon as they arrive.
         didSet {
             if notebook.needsStepConversion { scheduleStepConversion() }
+            ScheduleSnapshotWriter.schedule()
             // A task may be removed, completed or split before its external start reaches Today.
             if let pendingTaskStart,
                notebook.hasChildren(pendingTaskStart.taskID) || !notebook.tasks.contains(where: {
@@ -638,6 +639,7 @@ final class TaskStore: ObservableObject {
         isForeground = active
         guard active else { return }
         loadAgainIfDeferred()
+        ScheduleSnapshotWriter.schedule()
         restoreBridgeIfNeeded()
         requestSync()
         foregroundRefresh = Task { [weak self] in

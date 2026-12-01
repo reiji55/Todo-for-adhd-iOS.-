@@ -1,0 +1,436 @@
+import SwiftUI
+import WidgetKit
+
+// MARK: - Timeline
+
+struct ScheduleEntry: TimelineEntry {
+    let date: Date
+    let snapshot: ScheduleSnapshot?
+}
+
+/// Redrawn when an item starts or ends (so "next" moves on) and at midnight; the app asks for a redraw
+/// whenever the schedule changes.
+struct ScheduleProvider: TimelineProvider {
+    func placeholder(in context: Context) -> ScheduleEntry { ScheduleEntry(date: Date(), snapshot: .sample(now: Date())) }
+
+    func getSnapshot(in context: Context, completion: @escaping (ScheduleEntry) -> Void) {
+        let now = Date()
+        let saved = ScheduleSnapshot.read()
+        // In the widget gallery, an empty Horme still shows what the widget looks like.
+        completion(ScheduleEntry(date: now, snapshot: context.isPreview && (saved?.days.isEmpty ?? true) ? .sample(now: now) : saved))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<ScheduleEntry>) -> Void) {
+        let now = Date()
+        let calendar = Calendar.current
+        let snapshot = ScheduleSnapshot.read()
+        let today = calendar.startOfDay(for: now)
+        let midnight = calendar.date(byAdding: .day, value: 1, to: today) ?? now.addingTimeInterval(86_400)
+        var moments: Set<Date> = [now]
+        for item in snapshot?.items(on: today) ?? [] {
+            for minute in [item.start, item.end].compactMap({ $0 }) {
+                let moment = today.addingTimeInterval(TimeInterval(minute * 60))
+                if moment > now && moment < midnight { moments.insert(moment) }
+            }
+        }
+        let entries = moments.sorted().prefix(40).map { ScheduleEntry(date: $0, snapshot: snapshot) }
+        completion(Timeline(entries: Array(entries), policy: .after(midnight)))
+    }
+}
+
+// MARK: - Widgets
+
+/// 予定: today's things (small), today and tomorrow (medium), and the next one on the lock screen.
+struct ScheduleWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: HormeID.base + ".schedule", provider: ScheduleProvider()) { entry in
+            ScheduleWidgetView(entry: entry)
+        }
+        .configurationDisplayName("予定")
+        .description("今日の予定。中サイズは今日と明日、ロック画面は次の予定を出します。")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular, .accessoryInline])
+    }
+}
+
+/// 週と次の予定: the week as a strip of days with dots, and the next thing large.
+struct WeekScheduleWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: HormeID.base + ".schedule.week", provider: ScheduleProvider()) { entry in
+            WeekStripWidgetView(entry: entry)
+        }
+        .configurationDisplayName("週と次の予定")
+        .description("1週間の予定の有無と、次の予定。")
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+/// 月の予定: the month with dots, and the things coming up.
+struct MonthScheduleWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: HormeID.base + ".schedule.month", provider: ScheduleProvider()) { entry in
+            MonthWidgetView(entry: entry)
+        }
+        .configurationDisplayName("月の予定")
+        .description("今月の予定の有無と、これからの予定。")
+        .supportedFamilies([.systemLarge])
+    }
+}
+
+// MARK: - Reading the snapshot
+
+/// One thing on a given day, for lists that run over more than one day.
+struct DatedItem: Identifiable {
+    let day: Date
+    let item: ScheduleSnapshot.Item
+    let index: Int
+    var id: String { "\(ScheduleSnapshot.key(day))-\(index)" }
+}
+
+extension ScheduleSnapshot {
+    /// Still to come on the day: not done, and (today) not over yet. Untimed ones stay all day.
+    func remaining(on day: Date, now: Date, calendar: Calendar = .current) -> [Item] {
+        let isToday = calendar.isDate(day, inSameDayAs: now)
+        let minute = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
+        return items(on: day, calendar: calendar).filter { item in
+            guard !item.isDone else { return false }
+            guard isToday, let start = item.start else { return true }
+            return (item.end ?? start + 60) > minute
+        }
+    }
+
+    /// Things from now on, over the next days, timed ones of today first.
+    func upcoming(from now: Date, days: Int, calendar: Calendar = .current) -> [DatedItem] {
+        let today = calendar.startOfDay(for: now)
+        var result: [DatedItem] = []
+        for offset in 0..<days {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
+            for (index, item) in remaining(on: day, now: now, calendar: calendar).enumerated() {
+                result.append(DatedItem(day: day, item: item, index: index))
+            }
+        }
+        return result
+    }
+
+    /// The next timed thing: on now, or the first to start.
+    func next(from now: Date, calendar: Calendar = .current) -> DatedItem? {
+        upcoming(from: now, days: 8, calendar: calendar).first { $0.item.start != nil }
+    }
+
+    /// What the widget gallery shows before Horme has anything in it.
+    static func sample(now: Date, calendar: Calendar = .current) -> ScheduleSnapshot {
+        let today = calendar.startOfDay(for: now)
+        func day(_ offset: Int) -> Date { calendar.date(byAdding: .day, value: offset, to: today) ?? today }
+        var snapshot = ScheduleSnapshot(made: now)
+        snapshot.days[key(day(0))] = [Item(title: "友達とランチ", start: 12 * 60, end: 13 * 60 + 30, isEvent: true),
+                                      Item(title: "企画書をつくる", start: 15 * 60, end: 16 * 60, color: 1),
+                                      Item(title: "テキストを1節進める", start: 19 * 60 + 30, end: 20 * 60, color: 4)]
+        snapshot.days[key(day(1))] = [Item(title: "打ち合わせ", start: 10 * 60, end: 11 * 60, isEvent: true),
+                                      Item(title: "見出しを3つ書く", start: 14 * 60, end: 15 * 60, color: 1)]
+        snapshot.days[key(day(3))] = [Item(title: "歯医者", start: 18 * 60, end: 19 * 60, isEvent: true)]
+        snapshot.days[key(day(5))] = [Item(title: "週末の旅行", isEvent: true)]
+        return snapshot
+    }
+}
+
+private let weekdayNames = ["日", "月", "火", "水", "木", "金", "土"]
+
+private func weekdayColor(_ day: Date) -> Color {
+    switch Calendar.current.component(.weekday, from: day) {
+    case 1: return .red.opacity(0.85)
+    case 7: return .orange
+    default: return .primary
+    }
+}
+
+/// "今日", "明日" or "12/5".
+private func dayLabel(_ day: Date, now: Date) -> String {
+    let calendar = Calendar.current
+    if calendar.isDate(day, inSameDayAs: now) { return "今日" }
+    if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(day, inSameDayAs: tomorrow) { return "明日" }
+    let c = calendar.dateComponents([.month, .day], from: day)
+    return "\(c.month ?? 0)/\(c.day ?? 0)"
+}
+
+// MARK: - Pieces
+
+/// A row: start time, the project's color bar, and the name (in the color, for an event).
+struct ScheduleRow: View {
+    let item: ScheduleSnapshot.Item
+    var lead: String? = nil
+    var font: Font = .system(size: 12, weight: .semibold)
+
+    var body: some View {
+        let color = ProjectPalette.color(item.color)
+        HStack(spacing: 5) {
+            if let lead {
+                Text(lead).font(.system(size: 10)).foregroundStyle(.secondary).frame(width: 28, alignment: .leading)
+            }
+            Text(item.timeLabel).font(.system(size: 10).monospacedDigit()).foregroundStyle(.secondary)
+                .frame(width: 30, alignment: .leading)
+            RoundedRectangle(cornerRadius: 1.5).fill(color).frame(width: 3.5, height: 15)
+            Text((item.isMust ? "★" : "") + item.title).font(font).lineLimit(1)
+                .foregroundStyle(item.isEvent ? color : Color.primary)
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// The big date and its weekday, with 今日 or 明日 at the right.
+struct DayHeading: View {
+    let day: Date
+    let label: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text("\(Calendar.current.component(.day, from: day))")
+                .font(.system(size: 24, weight: .heavy, design: .rounded)).foregroundStyle(ProjectPalette.green)
+            Text(weekdayNames[Calendar.current.component(.weekday, from: day) - 1])
+                .font(.system(size: 11, weight: .bold)).foregroundStyle(ProjectPalette.green)
+            Spacer(minLength: 0)
+            Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// One day's list in a column, as many rows as fit, then ほか○件.
+struct DayColumn: View {
+    let day: Date
+    let label: String
+    let items: [ScheduleSnapshot.Item]
+    let rows: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            DayHeading(day: day, label: label)
+            if items.isEmpty {
+                Text("予定はありません").font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, 2)
+            }
+            ForEach(Array(items.prefix(rows).enumerated()), id: \.offset) { _, item in ScheduleRow(item: item) }
+            if items.count > rows {
+                Text("ほか\(items.count - rows)件").font(.system(size: 10)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+private struct Dots: View {
+    let items: [ScheduleSnapshot.Item]
+    var size: CGFloat = 4
+
+    var body: some View {
+        HStack(spacing: 1.5) {
+            ForEach(Array(items.prefix(3).enumerated()), id: \.offset) { _, item in
+                Circle().fill(ProjectPalette.color(item.color)).frame(width: size, height: size)
+            }
+        }
+        .frame(height: size)
+    }
+}
+
+// MARK: - 予定
+
+struct ScheduleWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: ScheduleEntry
+
+    private var snapshot: ScheduleSnapshot { entry.snapshot ?? ScheduleSnapshot() }
+    private var today: Date { Calendar.current.startOfDay(for: entry.date) }
+    private var tomorrow: Date { Calendar.current.date(byAdding: .day, value: 1, to: today) ?? today }
+
+    var body: some View {
+        content
+            .widgetURL(ScheduleSnapshot.openURL)
+            .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch family {
+        case .systemMedium:
+            HStack(spacing: 12) {
+                DayColumn(day: today, label: "今日", items: snapshot.remaining(on: today, now: entry.date), rows: 4)
+                Rectangle().fill(Color.secondary.opacity(0.25)).frame(width: 1)
+                DayColumn(day: tomorrow, label: "明日", items: snapshot.remaining(on: tomorrow, now: entry.date), rows: 4)
+            }
+        case .accessoryRectangular:
+            nextRectangle
+        case .accessoryCircular:
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 0) {
+                    Text("\(snapshot.remaining(on: today, now: entry.date).count)")
+                        .font(.system(size: 20, weight: .heavy, design: .rounded))
+                    Text("予定").font(.system(size: 9, weight: .semibold))
+                }
+            }
+            .accessibilityLabel("今日の残りの予定 \(snapshot.remaining(on: today, now: entry.date).count)件")
+        case .accessoryInline:
+            if let next = snapshot.next(from: entry.date) {
+                Label("\(dayLabel(next.day, now: entry.date)) \(next.item.timeLabel) \(next.item.title)", systemImage: "calendar")
+            } else {
+                Label("予定はありません", systemImage: "calendar")
+            }
+        default:
+            DayColumn(day: today, label: "今日", items: snapshot.remaining(on: today, now: entry.date), rows: 4)
+        }
+    }
+
+    /// 次の予定 · 12:00 / name / そのあと…
+    @ViewBuilder private var nextRectangle: some View {
+        let upcoming = snapshot.upcoming(from: entry.date, days: 8).filter { $0.item.start != nil }
+        if let next = upcoming.first {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(dayLabel(next.day, now: entry.date)) \(next.item.timeLabel)").font(.system(size: 12, weight: .semibold))
+                    .widgetAccentable()
+                Text(next.item.title).font(.system(size: 16, weight: .bold)).lineLimit(1)
+                if upcoming.count > 1 {
+                    let after = upcoming[1]
+                    Text("そのあと \(after.item.timeLabel) \(after.item.title)").font(.system(size: 11)).lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Horme").font(.system(size: 12, weight: .semibold)).widgetAccentable()
+                Text("予定はありません").font(.system(size: 15, weight: .bold))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+// MARK: - 週と次の予定
+
+struct WeekStripWidgetView: View {
+    let entry: ScheduleEntry
+
+    var body: some View {
+        let calendar = Calendar.current
+        let snapshot = entry.snapshot ?? ScheduleSnapshot()
+        let today = calendar.startOfDay(for: entry.date)
+        let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+        let upcoming = snapshot.upcoming(from: entry.date, days: 8).filter { $0.item.start != nil }
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 0) {
+                ForEach(days, id: \.self) { day in
+                    let isToday = calendar.isDate(day, inSameDayAs: today)
+                    VStack(spacing: 2) {
+                        Text(weekdayNames[calendar.component(.weekday, from: day) - 1])
+                            .font(.system(size: 9)).foregroundStyle(.secondary)
+                        Text("\(calendar.component(.day, from: day))")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(isToday ? Color.white : weekdayColor(day))
+                            .frame(width: 22, height: 22)
+                            .background { if isToday { Circle().fill(ProjectPalette.green) } }
+                        Dots(items: snapshot.items(on: day).filter { !$0.isDone })
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            if let next = upcoming.first {
+                HStack(spacing: 8) {
+                    Text("次の予定").font(.system(size: 10, weight: .bold)).foregroundStyle(ProjectPalette.green)
+                    Text("\(dayLabel(next.day, now: entry.date)) \(next.item.timeLabel)")
+                        .font(.system(size: 10).monospacedDigit()).foregroundStyle(.secondary)
+                    Text(next.item.title).font(.system(size: 14, weight: .heavy)).lineLimit(1)
+                        .foregroundStyle(next.item.isEvent ? ProjectPalette.color(next.item.color) : Color.primary)
+                    Spacer(minLength: 0)
+                    if let left = minutesLeft(until: next) {
+                        Text(left).font(.system(size: 10)).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(ProjectPalette.green.opacity(0.1), in: RoundedRectangle(cornerRadius: 11))
+                if upcoming.count > 1 {
+                    ScheduleRow(item: upcoming[1].item, lead: dayLabel(upcoming[1].day, now: entry.date))
+                }
+            } else {
+                Text("この先1週間、時間の決まった予定はありません").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .widgetURL(ScheduleSnapshot.openURL)
+        .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
+    }
+
+    /// あと25分 / 開催中, today only.
+    private func minutesLeft(until next: DatedItem) -> String? {
+        let calendar = Calendar.current
+        guard calendar.isDate(next.day, inSameDayAs: entry.date), let start = next.item.start else { return nil }
+        let now = calendar.component(.hour, from: entry.date) * 60 + calendar.component(.minute, from: entry.date)
+        if start <= now { return "開催中" }
+        let left = start - now
+        return left < 60 ? "あと\(left)分" : "あと\(left / 60)時間\(left % 60 == 0 ? "" : "\(left % 60)分")"
+    }
+}
+
+// MARK: - 月の予定
+
+struct MonthWidgetView: View {
+    let entry: ScheduleEntry
+
+    var body: some View {
+        let calendar = Calendar.current
+        let snapshot = entry.snapshot ?? ScheduleSnapshot()
+        let today = calendar.startOfDay(for: entry.date)
+        let weeks = Self.weeks(of: today)
+        let upcoming = snapshot.upcoming(from: entry.date, days: 14)
+        let rows = weeks.count > 5 ? 3 : 4
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(calendar.component(.month, from: today))月").font(.system(size: 15, weight: .heavy))
+                    .foregroundStyle(ProjectPalette.green)
+                Spacer()
+                Text("Horme").font(.system(size: 9.5)).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 0) {
+                ForEach(["月", "火", "水", "木", "金", "土", "日"], id: \.self) { name in
+                    Text(name).font(.system(size: 9)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                }
+            }
+            ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
+                HStack(spacing: 0) {
+                    ForEach(Array(week.enumerated()), id: \.offset) { _, day in
+                        if let day {
+                            let isToday = calendar.isDate(day, inSameDayAs: today)
+                            VStack(spacing: 1) {
+                                Text("\(calendar.component(.day, from: day))")
+                                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                                    .foregroundStyle(isToday ? Color.white : weekdayColor(day))
+                                    .frame(width: 20, height: 20)
+                                    .background { if isToday { Circle().fill(ProjectPalette.green) } }
+                                Dots(items: snapshot.items(on: day).filter { !$0.isDone })
+                            }
+                            .frame(maxWidth: .infinity)
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                        }
+                    }
+                }
+            }
+            Divider().padding(.vertical, 2)
+            if upcoming.isEmpty {
+                Text("この先2週間、予定はありません").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            ForEach(upcoming.prefix(rows)) { dated in
+                ScheduleRow(item: dated.item, lead: dayLabel(dated.day, now: entry.date))
+            }
+            Spacer(minLength: 0)
+        }
+        .widgetURL(ScheduleSnapshot.openURL)
+        .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
+    }
+
+    /// The month as weeks from Monday, with nil before the first and after the last day.
+    static func weeks(of day: Date) -> [[Date?]] {
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        guard let month = calendar.dateInterval(of: .month, for: day),
+              let count = calendar.range(of: .day, in: .month, for: day)?.count else { return [] }
+        let lead = (calendar.component(.weekday, from: month.start) + 5) % 7
+        var cells: [Date?] = Array(repeating: nil, count: lead)
+        for offset in 0..<count { cells.append(calendar.date(byAdding: .day, value: offset, to: month.start)) }
+        while cells.count % 7 != 0 { cells.append(nil) }
+        return stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<$0 + 7]) }
+    }
+}

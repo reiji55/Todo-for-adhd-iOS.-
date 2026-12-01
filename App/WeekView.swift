@@ -14,6 +14,8 @@ struct WeekView: View {
     @State private var focusedItem: String?
     let onOpen: (AgendaItem) -> Void
     let onAdd: (Date) -> Void
+    /// The day to open on (a day tapped in the month on iPad).
+    var initialDay: Date? = nil
 
     static func monday(of date: Date) -> Date {
         var calendar = Calendar.current
@@ -30,6 +32,12 @@ struct WeekView: View {
             content(now: max(context.date, refreshClock))
         }
         .background(Palette.paper)
+        .onAppear {
+            if let initialDay {
+                weekStart = WeekView.monday(of: initialDay)
+                selectedDay = Calendar.current.startOfDay(for: initialDay)
+            }
+        }
     }
 
     /// As in task-3days: the week on top, the chosen day's list below it.
