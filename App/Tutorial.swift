@@ -223,6 +223,8 @@ final class Tutorial: ObservableObject {
 
     private func show(_ next: Step, book: Notebook) {
         baseline = Counts(book)
+        // Moving a thing is done on the week's shelves, not in the month.
+        if next == .week { UserDefaults.standard.set(false, forKey: "horme.calendarMonth") }
         UserDefaults.standard.set(next.rawValue, forKey: Self.stepKey)
         withAnimation(.snappy) {
             done = false

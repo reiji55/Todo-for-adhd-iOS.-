@@ -136,14 +136,18 @@ private struct MonthChip: View {
 
     var body: some View {
         let color = ProjectColor.color(for: store.colorName(forProject: item.project)) ?? Palette.accent
-        // Cut at the edge rather than ending in …, so a narrow day shows as much of the name as fits.
-        Text((item.isMust ? "★" : "") + item.title)
-            .font(.system(size: 9.5, weight: .bold))
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .strikethrough(item.isDone)
-            .padding(.horizontal, 2).padding(.vertical, 1)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        // Cut at the edge rather than ending in …, so a narrow day shows as much of the name as fits. The name
+        // sits over a frame of the day's width, so its own width never widens the day.
+        Color.clear
+            .frame(maxWidth: .infinity).frame(height: 14)
+            .overlay(alignment: .leading) {
+                Text((item.isMust ? "★" : "") + item.title)
+                    .font(.system(size: 9.5, weight: .bold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .strikethrough(item.isDone)
+                    .padding(.horizontal, 2)
+            }
             .clipped()
             .foregroundStyle(item.isEvent ? color : Color.primary)
             .background {
