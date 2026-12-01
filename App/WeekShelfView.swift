@@ -50,6 +50,8 @@ struct WeekShelfView: View {
     /// The month instead of the week: the names of a whole month at a glance.
     @AppStorage("horme.calendarMonth") private var monthMode = false
     @State private var month = MonthCalendarView.firstOfMonth(Date())
+    /// The dates still turning after a flick, a day at a time.
+    @State private var spinning: Task<Void, Never>?
     @Environment(\.selectedTab) private var selectedTab
     let onOpen: (AgendaItem) -> Void
     let onAdd: (Date) -> Void
@@ -186,6 +188,32 @@ struct WeekShelfView: View {
             weekStart = calendar.date(byAdding: .day, value: 7 * weeks, to: weekStart) ?? weekStart
             selectedDay = calendar.date(byAdding: .day, value: 7 * weeks, to: selectedDay) ?? selectedDay
             focus = nil
+        }
+    }
+
+    /// Days to turn for a sideways throw: one for a short swipe, more the harder it is thrown, like a dial
+    /// (a column's width of throw per day, up to a month).
+    static func days(thrown: CGFloat, width: CGFloat, gutter: CGFloat) -> Int {
+        guard abs(thrown) > 60 else { return 0 }
+        let column = max(80, (width - gutter - 18) / 2)
+        let count = min(31, max(1, Int((abs(thrown) / column).rounded())))
+        return thrown < 0 ? count : -count
+    }
+
+    /// Turns the dates by that many days, one after another, quick at first and slowing to a stop.
+    private func spin(_ days: Int) {
+        spinning?.cancel()
+        guard days != 0 else { return }
+        let direction = days > 0 ? 1 : -1
+        let count = abs(days)
+        guard count > 1 else { withAnimation(.snappy(duration: 0.28)) { step(direction) }; return }
+        spinning = Task { @MainActor in
+            for index in 0..<count {
+                guard !Task.isCancelled else { return }
+                let progress = Double(index) / Double(count)
+                withAnimation(.snappy(duration: 0.1 + 0.2 * progress)) { step(direction) }
+                try? await Task.sleep(for: .milliseconds(Int(30 + 150 * progress * progress)))
+            }
         }
     }
 
@@ -381,7 +409,7 @@ struct WeekShelfView: View {
                 dateStrip(width: width, now: now).padding(.top, 6)
             }
             .contentShape(Rectangle())
-            .gesture(sheetGesture(full: full))
+            .gesture(sheetGesture(full: full, width: width))
             .onTapGesture {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { detent = detent == .peek ? .half : .peek }
             }
@@ -398,11 +426,9 @@ struct WeekShelfView: View {
                           quiet.disablesAnimations = true
                           withTransaction(quiet) { dayDrag = width }
                       },
-                      onDaySwipe: { days in
-                          withAnimation(.snappy(duration: 0.28)) {
-                              if days != 0 { step(days) }
-                              dayDrag = 0
-                          }
+                      onDaySwipe: { thrown in
+                          withAnimation(.snappy(duration: 0.28)) { dayDrag = 0 }
+                          spin(Self.days(thrown: thrown, width: width, gutter: gutter))
                       })
                 .opacity(detent != .peek || sheetDrag < -10 ? 1 : 0)
         }
@@ -416,10 +442,11 @@ struct WeekShelfView: View {
     }
 
     /// Up and down moves the sheet between its three stops; sideways moves the days.
-    private func sheetGesture(full: CGFloat) -> some Gesture {
+    private func sheetGesture(full: CGFloat, width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 6)
             .onChanged { value in
                 if dragAxis == nil {
+                    spinning?.cancel()
                     dragAxis = abs(value.translation.width) > abs(value.translation.height) ? .horizontal : .vertical
                 }
                 var quiet = Transaction()
@@ -436,11 +463,8 @@ struct WeekShelfView: View {
                         sheetDrag = 0
                     }
                 } else {
-                    let throwDistance = value.predictedEndTranslation.width
-                    withAnimation(.snappy(duration: 0.28)) {
-                        if throwDistance < -60 { step(1) } else if throwDistance > 60 { step(-1) }
-                        dayDrag = 0
-                    }
+                    withAnimation(.snappy(duration: 0.28)) { dayDrag = 0 }
+                    spin(Self.days(thrown: value.predictedEndTranslation.width, width: width, gutter: gutter))
                 }
                 dragAxis = nil
             }
@@ -785,8 +809,8 @@ private struct SheetDays: View {
     let onOpen: (AgendaItem) -> Void
     let onMove: (AgendaItem, Date, TimeSlot) -> Void
     let onDayDrag: (CGFloat) -> Void
-    /// +1 for the next day, -1 for the one before, 0 when the swipe was let go short.
-    let onDaySwipe: (Int) -> Void
+    /// How far the swipe was thrown sideways (where it would come to rest); 0 when it was let go short.
+    let onDaySwipe: (CGFloat) -> Void
     @State private var moving: String?
     /// A sideways swipe that began while a block was held moves the block, not the days.
     @State private var swipeHeld = false
@@ -889,8 +913,7 @@ private struct SheetDays: View {
             .onEnded { value in
                 defer { swipeHeld = false; swiping = false }
                 guard swiping, !swipeHeld, moving == nil else { onDaySwipe(0); return }
-                let thrown = value.predictedEndTranslation.width
-                onDaySwipe(thrown < -60 ? 1 : thrown > 60 ? -1 : 0)
+                onDaySwipe(value.predictedEndTranslation.width)
             }
     }
 

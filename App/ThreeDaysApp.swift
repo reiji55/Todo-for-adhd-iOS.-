@@ -213,9 +213,11 @@ struct RootView: View {
         if let link = QuickAddLink(rawValue: raw) { openQuickAdd(link) }
     }
 
-    /// Something to write down from a widget: close whatever sheet is open, then show the add screen.
+    /// Something to write down from a widget: close whatever sheet is open, then show the add screen over
+    /// 今日 (いま), not over whatever screen was left open last time.
     private func openQuickAdd(_ link: QuickAddLink) {
         let route = QuickAddRoute(day: nil, kind: link == .task ? .task : .idea)
+        selectedTab = Tab.today.rawValue
         guard presenting else { quickAdd = route; return }
         editor = nil; routineEditor = nil; quickAdd = nil; focusOpen = false; settingsOpen = false; guide = nil; sorting = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { quickAdd = route }
@@ -355,7 +357,9 @@ struct RootView: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 16).padding(.vertical, 12)
             .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 14))
-            .padding(.horizontal, 16)
+            .padding(.leading, 16)
+            // Clear of the ⊕ at the right, so the next thing can be added straight away.
+            .padding(.trailing, 88)
             // Above the tab bar and its raised 今日 button on iPhone; iPad has a sidebar instead.
             .padding(.bottom, UIDevice.current.userInterfaceIdiom == .pad ? 20 : 84)
             .transition(.move(edge: .bottom).combined(with: .opacity))
