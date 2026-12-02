@@ -80,6 +80,17 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(Agenda.items(on: friday, tasks: [], routines: book.routines, calendar: calendar).count, 1)
     }
 
+    func testARoutineRestsOnADayWithItsEvent() {
+        var book = Notebook(tasks: [TaskItem(title: "冬季休暇", plannedAt: friday, isEvent: true)],
+                            routines: [Routine(title: "仕事", time: "7:00-19:00", isBlock: true, createdAt: day(-30),
+                                               restOnEvents: ["休日", "休暇"])])
+        XCTAssertTrue(Agenda.items(on: friday, tasks: book.tasks, routines: book.routines, calendar: calendar).allSatisfy { !$0.isRoutine })
+        XCTAssertEqual(Agenda.items(on: day(1), tasks: book.tasks, routines: book.routines, calendar: calendar).filter(\.isRoutine).count, 1)
+        // Without the words, the event changes nothing.
+        book.routines[0].restOnEvents = []
+        XCTAssertEqual(Agenda.items(on: friday, tasks: book.tasks, routines: book.routines, calendar: calendar).filter(\.isRoutine).count, 1)
+    }
+
     func testBlocksCannotBeCheckedOff() {
         var book = Notebook(routines: [Routine(title: "仕事", time: "7:00-19:00", isBlock: true, createdAt: day(-1))])
         book.toggleRoutine(book.routines[0].id, originalDay: DayKey.of(friday, calendar: calendar))

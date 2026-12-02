@@ -92,15 +92,26 @@ public struct Routine: Codable, Identifiable, Equatable {
     public var milestoneID: UUID?
     /// Where the last time left off, shown the next time it is started.
     public var resumeNote: String
+    /// Words of the events that mean a day off from it (work, on a day with 休日 or 冬季休暇): on such a day it
+    /// is not there. Empty for none.
+    public var restOnEvents: [String]
 
     public init(id: UUID = UUID(), title: String, project: String = "", memo: String = "",
                 weekdays: [Int] = Array(1...7), time: String = "", notify: Bool = true, isBlock: Bool = false,
                 isPaused: Bool = false, createdAt: Date = Date(), doneDays: [String] = [], moves: [String: RoutineMove] = [:],
-                durations: [String: Int] = [:], milestoneID: UUID? = nil, resumeNote: String = "") {
+                durations: [String: Int] = [:], milestoneID: UUID? = nil, resumeNote: String = "",
+                restOnEvents: [String] = []) {
         self.id = id; self.title = title; self.project = project; self.memo = memo
         self.weekdays = weekdays; self.time = time; self.notify = notify; self.isBlock = isBlock
         self.isPaused = isPaused; self.createdAt = createdAt; self.doneDays = doneDays; self.moves = moves
         self.durations = durations; self.milestoneID = milestoneID; self.resumeNote = resumeNote
+        self.restOnEvents = restOnEvents
+    }
+
+    /// A day with one of these events is a day off from it.
+    public func rests(amongEvents titles: [String]) -> Bool {
+        let words = restOnEvents.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return words.contains { word in titles.contains { $0.contains(word) } }
     }
 
     public var slot: TimeSlot? {
@@ -122,7 +133,7 @@ public struct Routine: Codable, Identifiable, Equatable {
 extension Routine {
     enum CodingKeys: String, CodingKey {
         case id, title, project, memo, weekdays, time, notify, isBlock, isPaused, createdAt, doneDays, moves, durations, milestoneID
-        case resumeNote
+        case resumeNote, restOnEvents
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -138,7 +149,8 @@ extension Routine {
                   moves: try c.decodeIfPresent([String: RoutineMove].self, forKey: .moves) ?? [:],
                   durations: try c.decodeIfPresent([String: Int].self, forKey: .durations) ?? [:],
                   milestoneID: try c.decodeIfPresent(UUID.self, forKey: .milestoneID),
-                  resumeNote: try text(.resumeNote))
+                  resumeNote: try text(.resumeNote),
+                  restOnEvents: try c.decodeIfPresent([String].self, forKey: .restOnEvents) ?? [])
     }
 }
 
@@ -172,8 +184,11 @@ public enum Agenda {
     /// Completed tasks are included so the person can see and undo them; callers filter when needed.
     public static func items(on day: Date, tasks: [TaskItem], routines: [Routine], calendar: Calendar = .current) -> [AgendaItem] {
         let key = DayKey.of(day, calendar: calendar)
-        var result = tasks.filter { $0.plannedAt.map { calendar.isDate($0, inSameDayAs: day) } == true }.map(AgendaItem.init(task:))
-        for routine in routines where !routine.isPaused {
+        let planned = tasks.filter { $0.plannedAt.map { calendar.isDate($0, inSameDayAs: day) } == true }
+        var result = planned.map(AgendaItem.init(task:))
+        // An event such as 休日 takes the day off from routines that rest on it.
+        let events = planned.filter(\.isEvent).map(\.title)
+        for routine in routines where !routine.isPaused && !routine.rests(amongEvents: events) {
             for original in occurrenceDays(of: routine, landingOn: key, near: day, calendar: calendar) {
                 let move = routine.moves[original]
                 result.append(AgendaItem(source: .routine(routine.id, originalDay: original), title: routine.title,

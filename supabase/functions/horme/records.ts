@@ -55,7 +55,15 @@ export type Move = { toDay: string; time: string };
 export type Routine = {
   id: string; title: string; project: string; memo: string; weekdays: number[]; time: string; notify: boolean;
   isBlock: boolean; isPaused: boolean; createdAt: string; doneDays: string[]; moves: Record<string, Move>;
+  /** Words of the events that mean a day off from it (休日, 休暇). */
+  restOnEvents?: string[];
 };
+
+/** Mirrors Routine.rests(amongEvents:) in Schedule.swift. */
+export function restsOn(routine: Routine, eventTitles: string[]): boolean {
+  const words = (routine.restOnEvents ?? []).map((w) => w.trim()).filter(Boolean);
+  return words.some((word) => eventTitles.some((title) => title.includes(word)));
+}
 export type Milestone = {
   id: string; title: string; kind: "check" | "count" | "number" | "tasks"; target: number; current: number; unit: string;
   isDone: boolean; dueDate?: string | null; createdAt: string; rank: number;
@@ -285,8 +293,10 @@ export function agenda(book: Book, key: string): AgendaItem[] {
     if (!t.plannedAt || dayKey(t.plannedAt) !== key) continue;
     items.push(taskItem(t, book));
   }
+  // An event such as 休日 takes the day off from routines that rest on it.
+  const events = book.tasks.filter((t) => t.isEvent && t.plannedAt && dayKey(t.plannedAt) === key).map((t) => t.title);
   for (const r of book.routines) {
-    if (r.isPaused) continue;
+    if (r.isPaused || restsOn(r, events)) continue;
     const days: string[] = [];
     if (dayKey(r.createdAt) <= key && r.weekdays.includes(weekday(key)) && !r.moves[key]) days.push(key);
     for (const [from, move] of Object.entries(r.moves)) if (move.toDay === key && from !== key) days.push(from);

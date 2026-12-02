@@ -240,6 +240,15 @@ struct RoutineEditor: View {
                 } footer: {
                     Text("「押さえるだけ」は睡眠や仕事など、時間を確保しておくもの。週の画面で斜線になり、チェックや通知はしません。").onlyInDemo()
                 }
+                if routine.isBlock {
+                    Section {
+                        TextField("休日、休暇", text: Binding(
+                            get: { routine.restOnEvents.joined(separator: "、") },
+                            set: { routine.restOnEvents = $0.split(whereSeparator: { "、,，".contains($0) })
+                                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }))
+                    } header: { Text("この予定がある日は休む") }
+                    footer: { Text("名前にこの言葉を含むイベント（例：「休日」「冬季休暇」）がある日は、自動でこの時間を外します。「、」で区切って複数書けます。") }
+                }
                 Section {
                     Toggle("一時停止", isOn: $routine.isPaused)
                 } footer: { Text("止めている間は今日・週の画面に出ません。設定は残ります。").onlyInDemo() }

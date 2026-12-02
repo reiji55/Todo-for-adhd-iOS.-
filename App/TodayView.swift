@@ -249,6 +249,7 @@ private struct TimetableFolder<Content: View>: View {
 /// time between bands and things shows as a gap, so a day held only for sleep and work still reads.
 @MainActor
 struct TimedSchedule: View {
+    @EnvironmentObject private var store: TaskStore
     let items: [AgendaItem]
     let held: [AgendaItem]
     let now: Date
@@ -402,7 +403,14 @@ struct TimedSchedule: View {
                 }
                 .font(.caption.weight(.bold)).foregroundStyle(HeldFill.label)
                 .padding(.leading, 6)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .contentShape(Rectangle())
+                // Held on its name: a day off from it (work on a holiday that has no 休日 event).
+                .contextMenu {
+                    Button("この日だけ休む", systemImage: "moon.zzz") { store.skipRoutine(block) }
+                }
                 .accessibilityElement(children: .combine)
+                .accessibilityAction(named: "この日だけ休む") { store.skipRoutine(block) }
                 if !part.items.isEmpty || nowAt >= 0 {
                     TimelinePanel(items: part.items, now: now, showsNow: showsNow, nowAt: nowAt, onOpen: onOpen)
                 }

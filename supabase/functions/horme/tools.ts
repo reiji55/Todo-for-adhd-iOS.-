@@ -15,6 +15,11 @@ type Tool = {
   run: (args: Args, ctx: { records: SyncRecord[]; book: Book; now: Date }) => { result: unknown; changes?: SyncRecord[] };
 };
 
+const REST_ON_EVENTS = {
+  type: "array", items: { type: "string" },
+  description: "この言葉を名前に含むイベント（例：休日、休暇）がある日は、このルーティンを休みにする。仕事のブロックに使う。空の配列で解除",
+};
+const restWords = (value: unknown) => (Array.isArray(value) ? value.map((w) => String(w).trim()).filter(Boolean) : []);
 const DATE = { type: "string", description: 'YYYY-MM-DD（日本時間）。日付を決めないものは "anytime"' };
 const TIME = { type: "string", description: '時間帯 "19:00-20:30"。開始だけなら "9:00"（1時間）。空文字で時間を消す' };
 const IDS = { type: "array", items: { type: "string" }, minItems: 1, description: "id の配列" };
@@ -545,6 +550,7 @@ export const tools: Tool[] = [
         weekdays: { type: "array", items: { type: "integer", minimum: 1, maximum: 7 }, description: "1=日曜〜7=土曜" },
         held: { type: "boolean", description: "時間を押さえるだけ（睡眠・仕事）" },
         notify: { type: "boolean", description: "通知する（既定は true）" },
+        rest_on_events: REST_ON_EVENTS,
       },
       required: ["title"],
     },
@@ -560,6 +566,7 @@ export const tools: Tool[] = [
       writer.set(`routine_${id}`, {
         alive: true, id, title, project: String(args.project ?? ""), memo: String(args.memo ?? ""), weekdays, time,
         notify: held ? false : args.notify !== false, isBlock: held, isPaused: false, createdAt: nowISO(now),
+        restOnEvents: restWords(args.rest_on_events),
       });
       return { result: { added: id }, changes: writer.changes };
     },
@@ -567,13 +574,13 @@ export const tools: Tool[] = [
   {
     name: "update_routine",
     title: "ルーティンを直す",
-    description: "ルーティンの名前・曜日・時間帯・プロジェクト・メモ・通知・一時停止（paused）を書き換える。渡した欄だけ変わる。やめるときは paused=true（記録は残る）。",
+    description: "ルーティンの名前・曜日・時間帯・プロジェクト・メモ・通知・一時停止（paused）・休みにする予定の言葉（rest_on_events）を書き換える。渡した欄だけ変わる。やめるときは paused=true（記録は残る）。",
     inputSchema: {
       type: "object",
       properties: {
         id: { type: "string" }, title: { type: "string" }, time: TIME, project: { type: "string" }, memo: { type: "string" },
         weekdays: { type: "array", items: { type: "integer", minimum: 1, maximum: 7 } },
-        notify: { type: "boolean" }, paused: { type: "boolean" },
+        notify: { type: "boolean" }, paused: { type: "boolean" }, rest_on_events: REST_ON_EVENTS,
       },
       required: ["id"],
     },
@@ -590,6 +597,7 @@ export const tools: Tool[] = [
       for (const key of ["project", "memo"]) if (args[key] !== undefined) values[key] = String(args[key]);
       if (args.notify !== undefined) values.notify = !!args.notify;
       if (args.paused !== undefined) values.isPaused = !!args.paused;
+      if (args.rest_on_events !== undefined) values.restOnEvents = restWords(args.rest_on_events);
       if (!Object.keys(values).length) return { result: { changed: false } };
       const writer = new Writer(records, "claude", now.getTime());
       writer.set(`routine_${routine.id}`, values);

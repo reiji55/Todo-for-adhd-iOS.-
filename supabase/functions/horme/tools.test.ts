@@ -120,6 +120,13 @@ test("routine days, board cards and ideas", async () => {
   assert.ok(!JSON.stringify(skipped).includes(appRoutine.id.slice(8)));
   await call(store, "skip_routine", { id: appRoutine.id.slice(8), dates: ["2026-11-03"], skip: false });
   assert.equal(materialize(store.records).routines[0].moves["2026-11-03"], undefined);
+  // A day with a 休日 event is a day off for a routine that rests on it.
+  await call(store, "update_routine", { id: appRoutine.id.slice(8), rest_on_events: ["休日", "休暇"] });
+  await call(store, "add_tasks", { tasks: [{ title: "冬季休暇", date: "2026-11-04", kind: "event" }] });
+  const off = payload(await call(store, "get_days", { start: "2026-11-04" }));
+  assert.ok(!JSON.stringify(off).includes(appRoutine.id.slice(8)));
+  const on = payload(await call(store, "get_days", { start: "2026-11-05" }));
+  assert.ok(JSON.stringify(on).includes(appRoutine.id.slice(8)));
   const card = payload(await call(store, "set_board_card", { title: "TOEIC対策", detail: "1. 単語" })).added;
   await call(store, "set_board_card", { id: card, goal: "650点" });
   const board = payload(await call(store, "get_board", {}));
