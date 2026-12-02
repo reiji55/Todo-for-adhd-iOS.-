@@ -121,6 +121,9 @@ test("routine days, board cards and ideas", async () => {
   await call(store, "skip_routine", { id: appRoutine.id.slice(8), dates: ["2026-11-03"], skip: false });
   assert.equal(materialize(store.records).routines[0].moves["2026-11-03"], undefined);
   // A day with a 休日 event is a day off for a routine that rests on it.
+  // Some clients send the list as text.
+  await call(store, "update_routine", { id: appRoutine.id.slice(8), rest_on_events: '["休日", "休暇"]' });
+  assert.deepEqual(materialize(store.records).routines[0].restOnEvents, ["休日", "休暇"]);
   await call(store, "update_routine", { id: appRoutine.id.slice(8), rest_on_events: ["休日", "休暇"] });
   await call(store, "add_tasks", { tasks: [{ title: "冬季休暇", date: "2026-11-04", kind: "event" }] });
   const off = payload(await call(store, "get_days", { start: "2026-11-04" }));

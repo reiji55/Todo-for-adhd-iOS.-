@@ -19,7 +19,15 @@ const REST_ON_EVENTS = {
   type: "array", items: { type: "string" },
   description: "この言葉を名前に含むイベント（例：休日、休暇）がある日は、このルーティンを休みにする。仕事のブロックに使う。空の配列で解除",
 };
-const restWords = (value: unknown) => (Array.isArray(value) ? value.map((w) => String(w).trim()).filter(Boolean) : []);
+/** The words, from an array or (from clients that send it as text) a JSON array or a list split by 、 or commas. */
+function restWords(value: unknown): string[] {
+  let list: unknown = value;
+  if (typeof value === "string") {
+    try { list = JSON.parse(value); } catch { list = value.split(/[、,，]/); }
+    if (typeof list === "string") list = [list];
+  }
+  return Array.isArray(list) ? list.map((w) => String(w).trim()).filter(Boolean) : [];
+}
 const DATE = { type: "string", description: 'YYYY-MM-DD（日本時間）。日付を決めないものは "anytime"' };
 const TIME = { type: "string", description: '時間帯 "19:00-20:30"。開始だけなら "9:00"（1時間）。空文字で時間を消す' };
 const IDS = { type: "array", items: { type: "string" }, minItems: 1, description: "id の配列" };
