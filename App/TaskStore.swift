@@ -597,6 +597,12 @@ final class TaskStore: ObservableObject {
     }
 
     /// Deletes a task; a parent goes with its pieces.
+    /// この日だけ休む: one day of a routine (work on a holiday) is none; 取り消す brings it back.
+    func skipRoutine(_ item: AgendaItem) {
+        guard case .routine(let id, let original) = item.source else { return }
+        if commit({ $0.skipRoutine(id, originalDay: original) }) { offerUndo("「\(item.title)」をこの日だけ休みにしました") }
+    }
+
     /// 複数の日付にコピー: the same thing, new, on that day at the same time. Its pieces, links and list stay with
     /// the original.
     @discardableResult

@@ -217,6 +217,12 @@ public enum Agenda {
 }
 
 public extension Notebook {
+    /// That day only, none: the occurrence is moved to no day (the weekdays stay as they are).
+    mutating func skipRoutine(_ id: UUID, originalDay: String) {
+        guard let i = routines.firstIndex(where: { $0.id == id }) else { return }
+        routines[i].moves[originalDay] = RoutineMove(toDay: "", time: "")
+    }
+
     /// Moves one day of a routine; moving it back to its own day at its usual time clears the move.
     mutating func moveRoutine(_ id: UUID, originalDay: String, toDay: String, time: String) {
         guard let i = routines.firstIndex(where: { $0.id == id }) else { return }

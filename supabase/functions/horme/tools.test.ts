@@ -111,6 +111,15 @@ test("routine days, board cards and ideas", async () => {
   assert.deepEqual(materialize(store.records).routines[0].doneDays, ["2026-10-30"]);
   await call(store, "check_routine", { id: appRoutine.id.slice(8), date: "2026-10-30", done: false });
   assert.deepEqual(materialize(store.records).routines[0].doneDays, []);
+  // One day off: moved to no day, so that day shows nothing; and back again.
+  const before = payload(await call(store, "get_days", { start: "2026-11-03" }));
+  assert.ok(JSON.stringify(before).includes(appRoutine.id.slice(8)));
+  await call(store, "skip_routine", { id: appRoutine.id.slice(8), dates: ["2026-11-03"] });
+  assert.deepEqual(materialize(store.records).routines[0].moves["2026-11-03"], { toDay: "", time: "" });
+  const skipped = payload(await call(store, "get_days", { start: "2026-11-03" }));
+  assert.ok(!JSON.stringify(skipped).includes(appRoutine.id.slice(8)));
+  await call(store, "skip_routine", { id: appRoutine.id.slice(8), dates: ["2026-11-03"], skip: false });
+  assert.equal(materialize(store.records).routines[0].moves["2026-11-03"], undefined);
   const card = payload(await call(store, "set_board_card", { title: "TOEIC対策", detail: "1. 単語" })).added;
   await call(store, "set_board_card", { id: card, goal: "650点" });
   const board = payload(await call(store, "get_board", {}));

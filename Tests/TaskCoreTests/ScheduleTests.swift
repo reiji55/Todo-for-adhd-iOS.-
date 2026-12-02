@@ -68,6 +68,18 @@ final class ScheduleTests: XCTestCase {
         XCTAssertEqual(Agenda.items(on: friday, tasks: [], routines: book.routines, calendar: calendar).first?.slot?.startLabel, "21:00")
     }
 
+    func testSkippingOneDayOfARoutine() {
+        var book = Notebook(routines: [Routine(title: "仕事", time: "9:00-18:00", isBlock: true, createdAt: day(-30))])
+        let id = book.routines[0].id
+        let friKey = DayKey.of(friday, calendar: calendar)
+        book.skipRoutine(id, originalDay: friKey)
+        XCTAssertTrue(Agenda.items(on: friday, tasks: [], routines: book.routines, calendar: calendar).isEmpty)
+        XCTAssertEqual(Agenda.items(on: day(1), tasks: [], routines: book.routines, calendar: calendar).count, 1)
+        // Back again: its own day and time.
+        book.moveRoutine(id, originalDay: friKey, toDay: friKey, time: "9:00-18:00")
+        XCTAssertEqual(Agenda.items(on: friday, tasks: [], routines: book.routines, calendar: calendar).count, 1)
+    }
+
     func testBlocksCannotBeCheckedOff() {
         var book = Notebook(routines: [Routine(title: "仕事", time: "7:00-19:00", isBlock: true, createdAt: day(-1))])
         book.toggleRoutine(book.routines[0].id, originalDay: DayKey.of(friday, calendar: calendar))

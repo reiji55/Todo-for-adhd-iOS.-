@@ -312,6 +312,9 @@ struct AgendaRow: View {
                 store.toggle(item)
             }
         }
+        if item.isRoutine && !item.isDone {
+            Button("この日だけ休む", systemImage: "moon.zzz") { store.skipRoutine(item) }
+        }
         if let onMove = rowActions?.onMove {
             Button("日付を変更", systemImage: "calendar") { onMove(item) }
         }

@@ -808,6 +808,42 @@ export const tools: Tool[] = [
     },
   },
   {
+    name: "skip_routine",
+    title: "ルーティンをその日だけ休む",
+    description:
+      "ルーティンのある回を、その日だけなしにする（祝日・休みの日の「仕事」など）。曜日の設定はそのまま。" +
+      "dates はその回の元の日（get_today / get_days の originalDay、ふだんはその日）をいくつでも。skip=false で元に戻す。" +
+      "睡眠・仕事のような時間を押さえるだけのルーティンにも使える。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        dates: { type: "array", items: { type: "string", description: "YYYY-MM-DD（日本時間）" }, minItems: 1 },
+        skip: { type: "boolean", description: "false で、休みにしたのを元に戻す（既定 true）" },
+      },
+      required: ["id", "dates"],
+    },
+    run: ({ id, dates, skip }, { records, book, now }) => {
+      const routine = book.routines.find((r) => r.id.toUpperCase() === String(id).toUpperCase());
+      if (!routine) throw new Error(`ルーティンが見つかりません: ${id}`);
+      if (!Array.isArray(dates) || !dates.length) throw new Error("dates に日付を1つ以上渡してください。");
+      const off = skip !== false;
+      const values: Args = {};
+      for (const date of dates.map(String)) {
+        if (date === "anytime") throw new Error("日付を YYYY-MM-DD で渡してください。");
+        validDate(date);
+        // An occurrence moved to no day: the app's own way of moving one day of a routine, to nowhere.
+        if (off) values[`move.${date}`] = { toDay: "", time: "" };
+        else if (routine.moves[date]?.toDay === "") values[`move.${date}`] = null;
+      }
+      if (!Object.keys(values).length) return { result: { changed: false } };
+      const writer = new Writer(records, "claude", now.getTime());
+      writer.set(`routine_${routine.id}`, values);
+      return { result: { changed: true, id: routine.id, [off ? "skipped" : "restored"]: Object.keys(values).map((k) => k.slice(5)) },
+               changes: writer.changes };
+    },
+  },
+  {
     name: "get_board",
     title: "ボードを読む",
     description:
