@@ -50,6 +50,9 @@ struct WeekShelfView: View {
     /// The month instead of the week: the names of a whole month at a glance.
     @AppStorage("horme.calendarMonth") private var monthMode = false
     @State private var month = MonthCalendarView.firstOfMonth(Date())
+    /// 複数の日付にコピー in the month: the thing being copied, and to how many days so far.
+    @State private var copying: AgendaItem?
+    @State private var copiedCount = 0
     /// The dates still turning after a flick, a day at a time.
     @State private var spinning: Task<Void, Never>?
     @Environment(\.selectedTab) private var selectedTab
@@ -86,7 +89,12 @@ struct WeekShelfView: View {
             #endif
         }
         .onChange(of: monthMode) { _, isMonth in
-            if isMonth { month = MonthCalendarView.firstOfMonth(selectedDay) }
+            if isMonth {
+                month = MonthCalendarView.firstOfMonth(selectedDay)
+                detent = .peek
+            } else {
+                copying = nil
+            }
         }
     }
 
@@ -109,10 +117,7 @@ struct WeekShelfView: View {
                     header(now: now)
                     ScrollView {
                         if monthMode {
-                            MonthCalendarView(month: $month, now: now, selected: selectedDay) { pick($0) }
-                                .padding(.horizontal, 6).padding(.top, 6)
-                                .padding(.bottom, Self.peekHeight + 76)
-                                .frame(maxWidth: 760).frame(maxWidth: .infinity)
+                            monthPage(now: now)
                         } else {
                             shelf(now: now)
                                 .padding(.horizontal, 8)
@@ -123,19 +128,20 @@ struct WeekShelfView: View {
                 }
                 .opacity(1 - 0.6 * min(1, Double((visible - Self.peekHeight) / max(1, half - Self.peekHeight))))
                 // With the sheet up, a tap on the week above it puts the sheet back down.
-                if detent != .peek {
+                if detent != .peek && !monthMode {
                     Color.clear.contentShape(Rectangle())
                         .onTapGesture { withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { detent = .peek } }
                         .accessibilityHidden(true)
                 }
-                sheet(now: now, width: geometry.size.width, full: full)
-                    .frame(height: top, alignment: .top)
-                    .offset(y: full - visible)
+                // The month has the chosen day's things under it instead of the sheet.
+                if !monthMode {
+                    sheet(now: now, width: geometry.size.width, full: full)
+                        .frame(height: top, alignment: .top)
+                        .offset(y: full - visible)
+                }
             }
-            .overlay(alignment: .bottomTrailing) {
-                FloatingAddButton { onPick($0, detent == .peek ? nil : selectedDay) }.tutorialSpot(.addButton, circle: true)
-                    .padding(.trailing, 20).padding(.bottom, Self.peekHeight + 10)
-            }
+            .overlay(alignment: .bottomTrailing) { addButton }
+            .overlay(alignment: .bottom) { copyBanner }
             .clipped()
         }
     }
@@ -169,6 +175,63 @@ struct WeekShelfView: View {
             CalendarModePicker(monthMode: $monthMode)
         }
         .padding(.horizontal, 8)
+    }
+
+    /// The ⊕; with the sheet up or in the month, what is added goes on the chosen day.
+    @ViewBuilder private var addButton: some View {
+        if copying == nil {
+            let day: Date? = monthMode || detent != .peek ? selectedDay : nil
+            FloatingAddButton { onPick($0, day) }.tutorialSpot(.addButton, circle: true)
+                .padding(.trailing, 20).padding(.bottom, monthMode ? 10 : Self.peekHeight + 10)
+        }
+    }
+
+    @ViewBuilder private var copyBanner: some View {
+        if let copying {
+            CopyBanner(title: copying.title, count: copiedCount) {
+                withAnimation(.snappy) { self.copying = nil }
+            }
+            .padding(.bottom, 10)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    /// The month, and the chosen day's things under it.
+    private func monthPage(now: Date) -> some View {
+        VStack(spacing: 14) {
+            MonthCalendarView(month: $month, now: now, selected: selectedDay, copying: copying != nil) { tapMonthDay($0) }
+            MonthDayList(day: selectedDay, now: now, onOpen: onOpen, onAdd: onAdd,
+                         onTimetable: { openTimetable() },
+                         onCopy: { item in withAnimation(.snappy) { copiedCount = 0; copying = item } })
+        }
+        .padding(.horizontal, 8).padding(.top, 6)
+        .padding(.bottom, 90)
+        .frame(maxWidth: 760).frame(maxWidth: .infinity)
+    }
+
+    /// A day tapped in the month is chosen, and the week behind follows it; while copying, it gets a copy.
+    private func tapMonthDay(_ day: Date) {
+        if let copying, case .task(let id) = copying.source {
+            if store.copyTask(id, to: day) {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                copiedCount += 1
+            }
+            return
+        }
+        UISelectionFeedbackGenerator().selectionChanged()
+        withAnimation(.snappy(duration: 0.25)) {
+            selectedDay = Calendar.current.startOfDay(for: day)
+            weekStart = WeekView.monday(of: day)
+            focus = nil
+        }
+    }
+
+    /// The chosen day's hours: the week, with the sheet up on that day.
+    private func openTimetable() {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+            monthMode = false
+            detent = .half
+        }
     }
 
     /// A day tapped in the month: its hours come up in the sheet, and the week behind it turns to it.

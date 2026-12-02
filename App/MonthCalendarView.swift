@@ -1,17 +1,21 @@
 import SwiftUI
 import UIKit
 
-/// The month at a glance: a grid from Monday, each day with the names of what is on it (up to three, then
-/// ＋n), so a month reads like a paper calendar. A day tapped opens its hours; a swipe sideways turns the month.
+/// The month at a glance, after the paper-like calendars people already use: no lines between the days,
+/// each day's number with the names of what is on it below in thin colored lines, the days of the months
+/// either side in pale, and the chosen day lifted on a card. Under the month, the chosen day's things (see
+/// MonthDayList). A day tapped is chosen (or, while copying, gets a copy); a swipe sideways turns the month.
 @MainActor
 struct MonthCalendarView: View {
     @EnvironmentObject private var store: TaskStore
     /// The first day of the month shown.
     @Binding var month: Date
     let now: Date
-    /// The day chosen (outlined), if any.
+    /// The day chosen (lifted), if any.
     var selected: Date?
-    var cellHeight: CGFloat = 92
+    var cellHeight: CGFloat = 76
+    /// Copying a thing to other days: the days tapped get a copy, so they are not chosen.
+    var copying = false
     let onPick: (Date) -> Void
 
     static func firstOfMonth(_ date: Date) -> Date {
@@ -19,17 +23,16 @@ struct MonthCalendarView: View {
         return calendar.date(from: calendar.dateComponents([.year, .month], from: date)) ?? calendar.startOfDay(for: date)
     }
 
-    /// The month as weeks from Monday, with nil before the first and after the last day.
-    static func weeks(of month: Date) -> [[Date?]] {
+    /// The month as whole weeks from Monday, the days before the first and after the last included.
+    static func weeks(of month: Date) -> [[Date]] {
         var calendar = Calendar.current
         calendar.firstWeekday = 2
         guard let interval = calendar.dateInterval(of: .month, for: month),
               let count = calendar.range(of: .day, in: .month, for: month)?.count else { return [] }
         let lead = (calendar.component(.weekday, from: interval.start) + 5) % 7
-        var cells: [Date?] = Array(repeating: nil, count: lead)
-        for offset in 0..<count { cells.append(calendar.date(byAdding: .day, value: offset, to: interval.start)) }
-        while cells.count % 7 != 0 { cells.append(nil) }
-        return stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<$0 + 7]) }
+        let total = Int((Double(lead + count) / 7).rounded(.up)) * 7
+        let cells = (0..<total).compactMap { calendar.date(byAdding: .day, value: $0 - lead, to: interval.start) }
+        return stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<min(cells.count, $0 + 7)]) }
     }
 
     func turn(_ months: Int) {
@@ -40,7 +43,8 @@ struct MonthCalendarView: View {
 
     var body: some View {
         let weeks = Self.weeks(of: month)
-        VStack(spacing: 4) {
+        let calendar = Calendar.current
+        VStack(spacing: 2) {
             HStack(spacing: 0) {
                 ForEach(Array(["月", "火", "水", "木", "金", "土", "日"].enumerated()), id: \.offset) { index, name in
                     Text(name).font(.caption2.weight(.bold))
@@ -48,22 +52,17 @@ struct MonthCalendarView: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            VStack(spacing: 1) {
-                ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
-                    HStack(spacing: 1) {
-                        ForEach(Array(week.enumerated()), id: \.offset) { _, day in
-                            if let day {
-                                MonthCell(day: day, now: now, isChosen: selected.map { Calendar.current.isDate($0, inSameDayAs: day) } ?? false,
-                                          height: cellHeight) { onPick(day) }
-                            } else {
-                                Color(uiColor: .systemGroupedBackground).frame(maxWidth: .infinity).frame(height: cellHeight)
-                            }
-                        }
+            .padding(.bottom, 2)
+            ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
+                HStack(spacing: 2) {
+                    ForEach(week, id: \.self) { day in
+                        MonthCell(day: day, now: now,
+                                  inMonth: calendar.isDate(day, equalTo: month, toGranularity: .month),
+                                  isChosen: !copying && (selected.map { calendar.isDate($0, inSameDayAs: day) } ?? false),
+                                  height: cellHeight) { onPick(day) }
                     }
                 }
             }
-            .background(Color.primary.opacity(0.12))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
         }
         .contentShape(Rectangle())
         .simultaneousGesture(
@@ -79,12 +78,14 @@ struct MonthCalendarView: View {
     }
 }
 
-/// One day: its number, and the names of what is on it.
+/// One day: its number, and the names of what is on it in thin lines.
 @MainActor
 private struct MonthCell: View {
     @EnvironmentObject private var store: TaskStore
     let day: Date
     let now: Date
+    /// A day of the month shown, not of the one before or after.
+    let inMonth: Bool
     let isChosen: Bool
     let height: CGFloat
     let onTap: () -> Void
@@ -95,80 +96,202 @@ private struct MonthCell: View {
         let items = Agenda.items(on: day, tasks: store.notebook.tasks, routines: store.notebook.routines)
             .filter { !$0.isBlock && !$0.isRoutine }
         let today = calendar.isDate(day, inSameDayAs: now)
-        let past = calendar.startOfDay(for: day) < calendar.startOfDay(for: now)
         let weekday = calendar.component(.weekday, from: day)
-        let room = max(1, Int((height - 22) / 16))
+        let room = max(1, Int((height - 26) / 13))
         let shown = items.count > room ? room - 1 : room
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(spacing: 2) {
                 Text("\(calendar.component(.day, from: day))")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .font(.system(size: 15, weight: today ? .heavy : .semibold, design: .rounded))
                     .foregroundStyle(today ? Color.white : (weekday == 1 ? Color.red.opacity(0.8) : (weekday == 7 ? Color.orange : Color.primary)))
-                    .padding(.horizontal, today ? 5 : 1)
+                    .frame(width: 26, height: 22)
                     .background { if today { Capsule().fill(Palette.accent) } }
-                ForEach(items.prefix(shown)) { item in MonthChip(item: item) }
+                ForEach(items.prefix(shown)) { item in MonthLine(item: item) }
                 if items.count > shown {
-                    Text("+\(items.count - shown)").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                    Text("+\(items.count - shown)").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 3)
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 2).padding(.top, 3)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .frame(height: height)
-            .background(Color(uiColor: .secondarySystemGroupedBackground))
-            .overlay {
-                if isChosen { Rectangle().strokeBorder(Color.primary.opacity(0.7), lineWidth: 2) }
+            .background {
+                if isChosen {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+                }
             }
-            .opacity(past ? 0.6 : 1)
+            .opacity(inMonth ? 1 : 0.35)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(calendar.component(.month, from: day))月\(calendar.component(.day, from: day))日 \(items.count)件")
-        .accessibilityHint("この日の時間割を開きます")
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
 
-/// A name in a day of the month, in its project's color: outlined for an event, dashed when it has no time.
+/// A name in a day of the month: a short bar in its project's color and the name on a light tint of it,
+/// cut at the edge. Things without a time get no tint.
 @MainActor
-private struct MonthChip: View {
+private struct MonthLine: View {
     @EnvironmentObject private var store: TaskStore
     let item: AgendaItem
 
     var body: some View {
         let color = ProjectColor.color(for: store.colorName(forProject: item.project)) ?? Palette.accent
-        // Cut at the edge rather than ending in …, so a narrow day shows as much of the name as fits. The name
-        // sits over a frame of the day's width, so its own width never widens the day.
-        Color.clear
-            .frame(maxWidth: .infinity).frame(height: 14)
-            .overlay(alignment: .leading) {
-                Text((item.isMust ? "★" : "") + item.title)
-                    .font(.system(size: 9.5, weight: .bold))
-                    .lineLimit(1)
-                    .fixedSize()
-                    .strikethrough(item.isDone)
-                    .padding(.horizontal, 2)
-            }
-            .clipped()
-            .foregroundStyle(item.isEvent ? color : Color.primary)
-            .background {
-                if item.isEvent {
-                    RoundedRectangle(cornerRadius: 3).strokeBorder(color, lineWidth: 1)
-                } else if item.slot == nil {
-                    RoundedRectangle(cornerRadius: 3).strokeBorder(color.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
-                } else {
-                    RoundedRectangle(cornerRadius: 3).fill(color.opacity(0.28))
+        HStack(spacing: 2) {
+            RoundedRectangle(cornerRadius: 1).fill(color).frame(width: 2, height: 10)
+            // Over a frame of the day's width, so a long name never widens the day.
+            Color.clear.frame(maxWidth: .infinity).frame(height: 11)
+                .overlay(alignment: .leading) {
+                    Text((item.isMust ? "★" : "") + item.title)
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .lineLimit(1).fixedSize()
+                        .strikethrough(item.isDone)
+                        .foregroundStyle(item.isEvent ? color : Color.primary)
                 }
-            }
-            .opacity(item.isDone ? 0.5 : 1)
+                .clipped()
+        }
+        .padding(.trailing, 1)
+        .background(item.slot == nil && !item.isEvent ? Color.clear : color.opacity(0.14), in: RoundedRectangle(cornerRadius: 2))
+        .opacity(item.isDone ? 0.45 : 1)
     }
 }
 
-/// The calendar tab on iPad: the week as it was, or the month; a day tapped in the month opens its week.
+/// The chosen day under the month: its date large, its things (a tap opens one; held, it can be moved to
+/// another day, copied to several, or deleted), and 新しい予定.
+@MainActor
+struct MonthDayList: View {
+    @EnvironmentObject private var store: TaskStore
+    let day: Date
+    let now: Date
+    let onOpen: (AgendaItem) -> Void
+    let onAdd: (Date) -> Void
+    /// Its hours, in the week's timetable.
+    var onTimetable: (() -> Void)? = nil
+    /// 複数の日付にコピー: the days tapped next get a copy.
+    let onCopy: (AgendaItem) -> Void
+    @State private var moving: AgendaItem?
+
+    var body: some View {
+        let items = Agenda.items(on: day, tasks: store.notebook.tasks, routines: store.notebook.routines).filter { !$0.isBlock }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(day.formatted(.dateTime.year().month().day().weekday(.abbreviated))).font(.title3.weight(.heavy))
+                if Calendar.current.isDate(day, inSameDayAs: now) {
+                    Text("今日").font(.caption.weight(.bold)).foregroundStyle(Palette.accent)
+                }
+                Spacer()
+            }
+            if items.isEmpty {
+                Text("予定はありません").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 4)
+            }
+            ForEach(items) { item in
+                AgendaRow(item: item, onOpen: onOpen)
+                    .contextMenu {
+                        Button { moving = item } label: { Label("日付を変更", systemImage: "calendar") }
+                        if case .task = item.source {
+                            Button { onCopy(item) } label: { Label("複数の日付にコピー", systemImage: "plus.square.on.square") }
+                            Button(role: .destructive) {
+                                if case .task(let id) = item.source { store.delete(id) }
+                            } label: { Label("削除", systemImage: "trash") }
+                        }
+                    }
+            }
+            HStack(spacing: 8) {
+                Button { onAdd(day) } label: {
+                    Label("新しい予定", systemImage: "plus").font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                if let onTimetable {
+                    Button(action: onTimetable) {
+                        Image(systemName: "clock").font(.subheadline.weight(.semibold))
+                            .frame(width: 52, height: 46)
+                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("この日の時間割")
+                }
+            }
+            Text("長押しで、日付の変更・複数の日付へのコピー・削除ができます。").font(.caption2).foregroundStyle(.secondary).onlyInDemo()
+        }
+        .sheet(item: $moving) { item in
+            MoveToDaySheet(item: item, from: day)
+                .presentationDetents([.medium, .large])
+        }
+    }
+}
+
+/// 日付を変更: a calendar to pick the new day; the time stays.
+@MainActor
+private struct MoveToDaySheet: View {
+    @EnvironmentObject private var store: TaskStore
+    @Environment(\.dismiss) private var dismiss
+    let item: AgendaItem
+    let from: Date
+    @State private var day = Date()
+
+    var body: some View {
+        NavigationStack {
+            DatePicker("日付", selection: $day, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .padding(.horizontal)
+                .navigationTitle("日付を変更")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("キャンセル") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("移す") {
+                            if store.move(item, to: day, slot: item.slot) { store.offerUndo("「\(item.title)」を移しました") }
+                            dismiss()
+                        }
+                    }
+                }
+        }
+        .onAppear { day = from }
+    }
+}
+
+/// While copying: which thing, and 完了.
+struct CopyBanner: View {
+    let title: String
+    let count: Int
+    let onDone: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("「\(title)」をコピーする日をタップ").font(.subheadline.weight(.bold)).lineLimit(1)
+                Text(count == 0 ? "何日でも続けて選べます" : "\(count)日にコピーしました").font(.caption).opacity(0.85)
+            }
+            Spacer(minLength: 4)
+            Button("完了", action: onDone).font(.subheadline.weight(.heavy))
+                .padding(.horizontal, 14).frame(minHeight: 34)
+                .background(Color.white, in: Capsule())
+                .foregroundStyle(Palette.accent)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(Palette.accent, in: RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal, 12)
+        .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+    }
+}
+
+/// The calendar tab on iPad: the week as it was, or the month with the chosen day's things beside it.
 @MainActor
 struct TabletCalendarView: View {
+    @EnvironmentObject private var store: TaskStore
     @AppStorage("horme.calendarMonth") private var monthMode = false
     @State private var month = MonthCalendarView.firstOfMonth(Date())
+    @State private var chosen = Calendar.current.startOfDay(for: Date())
     @State private var weekDay: Date?
+    @State private var copying: AgendaItem?
+    @State private var copiedCount = 0
     #if DEBUG
     init(onOpen: @escaping (AgendaItem) -> Void, onAdd: @escaping (Date) -> Void) {
         self.onOpen = onOpen
@@ -190,19 +313,39 @@ struct TabletCalendarView: View {
             }
             .padding(.horizontal, 12).padding(.top, 6)
             if monthMode {
-                ScrollView {
-                    MonthCalendarView(month: $month, now: Date(), cellHeight: 118) { day in
-                        weekDay = day
-                        withAnimation(.snappy) { monthMode = false }
+                HStack(alignment: .top, spacing: 16) {
+                    ScrollView {
+                        MonthCalendarView(month: $month, now: Date(), selected: chosen, cellHeight: 110, copying: copying != nil) { tap($0) }
+                            .padding(.bottom, 90)
                     }
-                    .padding(.horizontal, 12).padding(.bottom, 90)
+                    ScrollView {
+                        MonthDayList(day: chosen, now: Date(), onOpen: onOpen, onAdd: onAdd,
+                                     onTimetable: { weekDay = chosen; withAnimation(.snappy) { monthMode = false } },
+                                     onCopy: { item in copiedCount = 0; copying = item })
+                            .padding(.bottom, 90)
+                    }
+                    .frame(width: 320)
                 }
-                .background(Palette.paper)
+                .padding(.horizontal, 12).padding(.top, 8)
+                .overlay(alignment: .bottom) {
+                    if let copying {
+                        CopyBanner(title: copying.title, count: copiedCount) { self.copying = nil }
+                            .frame(maxWidth: 520).padding(.bottom, 12)
+                    }
+                }
             } else {
                 WeekView(onOpen: onOpen, onAdd: onAdd, initialDay: weekDay).id(weekDay)
             }
         }
         .background(Palette.paper)
+    }
+
+    private func tap(_ day: Date) {
+        if let copying, case .task(let id) = copying.source {
+            if store.copyTask(id, to: day) { copiedCount += 1 }
+            return
+        }
+        withAnimation(.snappy(duration: 0.25)) { chosen = Calendar.current.startOfDay(for: day) }
     }
 }
 
@@ -213,12 +356,18 @@ struct MonthTitle: View {
     var body: some View {
         let calendar = Calendar.current
         let isThisMonth = calendar.isDate(month, equalTo: Date(), toGranularity: .month)
-        HStack(spacing: 4) {
-            Button { turn(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 40) }
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            // The month large, the year small beside it, as on a paper calendar.
+            Text("\(calendar.component(.month, from: month))")
+                .font(.system(size: 34, weight: .heavy, design: .rounded)).monospacedDigit()
+                .padding(.leading, 6)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("月").font(.subheadline.weight(.bold))
+                Text(String(calendar.component(.year, from: month))).font(.caption2).foregroundStyle(.secondary)
+            }
+            Button { turn(-1) } label: { Image(systemName: "chevron.left").frame(width: 36, height: 36) }
                 .accessibilityLabel("前の月")
-            Text("\(String(calendar.component(.year, from: month)))年\(calendar.component(.month, from: month))月")
-                .font(.subheadline.weight(.semibold)).monospacedDigit()
-            Button { turn(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 40) }
+            Button { turn(1) } label: { Image(systemName: "chevron.right").frame(width: 36, height: 36) }
                 .accessibilityLabel("次の月")
             if !isThisMonth {
                 Button("今月") { withAnimation(.snappy) { month = MonthCalendarView.firstOfMonth(Date()) } }

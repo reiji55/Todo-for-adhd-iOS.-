@@ -597,6 +597,25 @@ final class TaskStore: ObservableObject {
     }
 
     /// Deletes a task; a parent goes with its pieces.
+    /// 複数の日付にコピー: the same thing, new, on that day at the same time. Its pieces, links and list stay with
+    /// the original.
+    @discardableResult
+    func copyTask(_ id: UUID, to day: Date) -> Bool {
+        guard let original = task(id) else { return false }
+        var copy = original
+        copy.id = UUID()
+        copy.plannedAt = Calendar.current.startOfDay(for: day)
+        copy.completedAt = nil
+        copy.lastStartedAt = nil
+        copy.createdAt = Date()
+        copy.parentID = nil
+        copy.follows = nil
+        copy.listID = nil
+        copy.listItemID = nil
+        copy.periodStart = nil
+        return commit { $0.tasks.append(copy) }
+    }
+
     func delete(_ id: UUID) {
         let title = task(id)?.title ?? ""
         let pieces = notebook.children(of: id).count
