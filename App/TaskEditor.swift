@@ -7,6 +7,8 @@ import SwiftUI
 struct TaskEditor: View {
     @EnvironmentObject private var store: TaskStore
     @Environment(\.dismiss) private var dismiss
+    /// The matrix trial (developer edition): no 負荷 while it is on.
+    @AppStorage(MatrixLab.key) private var labOn = false
     @State var task: TaskItem
     /// The saved task when editing began, for merging with changes synced from other devices meanwhile.
     let original: TaskItem?
@@ -216,7 +218,8 @@ struct TaskEditor: View {
                             ProjectPicker(project: $task.project) { guide = GuideRoute(id: $0.id) }
                             if !task.isEvent { MilestonePicker(project: task.project, milestoneID: $task.milestoneID) }
                         }
-                        if !task.isEvent && !isWhole {
+                        // The matrix trial puts the boxes in place of 負荷; what was set stays for when it is off.
+                        if !task.isEvent && !isWhole && !(Edition.full && labOn) {
                             Picker("取り組む負荷", selection: $task.effort) {
                                 ForEach(Effort.allCases) { Text($0.label).tag($0) }
                             }

@@ -8,6 +8,16 @@ enum MatrixLab {
 
     static var isOn: Bool { Edition.full && UserDefaults.standard.bool(forKey: key) }
 
+    /// The 締切・★ window of すべて (days; 0 for every deadline), 7 until it is changed there.
+    static var windowDays: Int { UserDefaults.standard.object(forKey: "deadlineWindowDays") as? Int ?? 7 }
+
+    /// The box a pick on いま falls in, by its task (a piece goes by the task it is a piece of).
+    static func quadrant(of pick: NowPick, in book: Notebook) -> Quadrant? {
+        guard case .task(let id) = pick.item.source else { return nil }
+        let owner = pick.parentID.flatMap { parentID in book.tasks.first { $0.id == parentID } } ?? book.tasks.first { $0.id == id }
+        return owner.map { quadrant(of: $0, in: book, windowDays: windowDays) }
+    }
+
     #if DEBUG
     /// Screenshot runs: -uiMatrix turns the trial on (and -uiAllMatrix shows すべて as the four boxes); any
     /// other run with -ui arguments turns it off again, so the captures after it are as usual.
@@ -85,8 +95,8 @@ enum MatrixLab {
 
 // MARK: - いま: どれから片付ける？
 
-/// In place of 今の調子 while the trial is on: which end to start from. 軽いものから and おまかせ are the
-/// conditions 軽めから and 指定なし as before; the other two reorder what is offered.
+/// In place of 今の調子 while the trial is on: which box to start from. The boxes take the place of 負荷, so
+/// nothing is narrowed by it; each choice only puts what is offered in another order (おまかせ: Horme's own).
 enum NowApproach: String, CaseIterable, Identifiable {
     case urgent, important, light, auto
     var id: String { rawValue }
@@ -95,7 +105,7 @@ enum NowApproach: String, CaseIterable, Identifiable {
         switch self {
         case .urgent: return "急ぎから"
         case .important: return "大事なことから"
-        case .light: return "軽いものから"
+        case .light: return "さっと片付けから"
         case .auto: return "おまかせ"
         }
     }
@@ -103,7 +113,7 @@ enum NowApproach: String, CaseIterable, Identifiable {
         switch self {
         case .urgent: return "急ぎ"
         case .important: return "大事"
-        case .light: return "軽い"
+        case .light: return "さっと"
         case .auto: return "おまかせ"
         }
     }
@@ -111,7 +121,7 @@ enum NowApproach: String, CaseIterable, Identifiable {
         switch self {
         case .urgent: return "締切が近い順"
         case .important: return "★を、締切の前に"
-        case .light: return "すぐ終わるもの"
+        case .light: return "★なし・締切が近いもの"
         case .auto: return "Hormeが選ぶ"
         }
     }
@@ -119,7 +129,7 @@ enum NowApproach: String, CaseIterable, Identifiable {
         switch self {
         case .urgent: return "flame.fill"
         case .important: return "leaf.fill"
-        case .light: return "feather"
+        case .light: return "bolt.fill"
         case .auto: return "dice"
         }
     }
@@ -131,8 +141,8 @@ enum NowApproach: String, CaseIterable, Identifiable {
         case .auto: return Color.secondary
         }
     }
-    /// The condition it stands for.
-    var energy: Energy { self == .light ? .low : .any }
+    /// The condition it stands for: none, now that the boxes take the place of 負荷.
+    var energy: Energy { .any }
 
     // Kept for the day, as the condition is.
     static func load(now: Date = Date()) -> NowApproach {
@@ -148,7 +158,7 @@ enum NowApproach: String, CaseIterable, Identifiable {
 
     /// What is on now and what must be done stay in front; the free choices behind them are put in this order.
     func ordered(_ picks: [NowPick], in book: Notebook) -> [NowPick] {
-        guard self == .urgent || self == .important else { return picks }
+        guard self != .auto else { return picks }
         let fixed = picks.filter { $0.kind != .candidate }
         let free = picks.enumerated().filter { $0.element.kind == .candidate }
         func due(_ pick: NowPick) -> Date {
@@ -156,12 +166,28 @@ enum NowApproach: String, CaseIterable, Identifiable {
             let parent = pick.parentID.flatMap { parentID in book.tasks.first { $0.id == parentID } }
             return task.deadline ?? parent?.deadline ?? book.projectDeadline(for: parent ?? task) ?? .distantFuture
         }
+        // さっと片付けから: the box of small urgent things first, then the others in the matrix's order.
+        func box(_ pick: NowPick) -> Int { MatrixLab.quadrant(of: pick, in: book).map { [1, 2, 0, 3][$0.rawValue] } ?? 4 }
         let sorted = free.sorted { a, b in
             if self == .important, a.element.isMust != b.element.isMust { return a.element.isMust }
+            if self == .light, box(a.element) != box(b.element) { return box(a.element) < box(b.element) }
             let (da, db) = (due(a.element), due(b.element))
             return da != db ? da < db : a.offset < b.offset
         }
         return fixed + sorted.map(\.element)
+    }
+}
+
+/// The box a task is in, where 負荷 was shown: its mark and name, in its color.
+struct QuadrantBadge: View {
+    let quadrant: MatrixLab.Quadrant
+
+    var body: some View {
+        Label(quadrant.title, systemImage: quadrant.symbol)
+            .font(.caption.weight(.bold)).foregroundStyle(quadrant.color)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(quadrant.color.opacity(0.12), in: Capsule())
+            .accessibilityLabel("マトリクス：\(quadrant.title)")
     }
 }
 

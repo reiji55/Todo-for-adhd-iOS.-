@@ -17,6 +17,8 @@ struct MonthCalendarView: View {
     /// Copying a thing to other days: the days tapped get a copy, so they are not chosen.
     var copying = false
     let onPick: (Date) -> Void
+    /// The month already turned in this swipe.
+    @State private var turned = false
 
     static func firstOfMonth(_ date: Date) -> Date {
         let calendar = Calendar.current
@@ -38,7 +40,7 @@ struct MonthCalendarView: View {
     func turn(_ months: Int) {
         guard let next = Calendar.current.date(byAdding: .month, value: months, to: month) else { return }
         UISelectionFeedbackGenerator().selectionChanged()
-        withAnimation(.snappy) { month = Self.firstOfMonth(next) }
+        withAnimation(.easeOut(duration: 0.12)) { month = Self.firstOfMonth(next) }
     }
 
     var body: some View {
@@ -65,12 +67,23 @@ struct MonthCalendarView: View {
             }
         }
         .contentShape(Rectangle())
+        // The month turns as soon as the finger has gone far enough sideways, without waiting for it to lift;
+        // a quick flick that stops short turns it too.
         .simultaneousGesture(
-            DragGesture(minimumDistance: 30)
-                .onEnded { value in
+            DragGesture(minimumDistance: 10)
+                .onChanged { value in
+                    guard !turned else { return }
                     let dx = value.translation.width
-                    guard abs(dx) > 60, abs(dx) > abs(value.translation.height) * 1.5 else { return }
-                    turn(dx < 0 ? 1 : -1)
+                    if abs(dx) > 36, abs(dx) > abs(value.translation.height) * 1.2 {
+                        turned = true
+                        turn(dx < 0 ? 1 : -1)
+                    }
+                }
+                .onEnded { value in
+                    defer { turned = false }
+                    guard !turned else { return }
+                    let thrown = value.predictedEndTranslation.width
+                    if abs(thrown) > 70, abs(value.translation.width) > abs(value.translation.height) { turn(thrown < 0 ? 1 : -1) }
                 }
         )
         .accessibilityAction(named: "次の月") { turn(1) }
@@ -190,15 +203,6 @@ struct MonthDayList: View {
             }
             ForEach(items) { item in
                 AgendaRow(item: item, onOpen: onOpen)
-                    .contextMenu {
-                        Button { moving = item } label: { Label("日付を変更", systemImage: "calendar") }
-                        if case .task = item.source {
-                            Button { onCopy(item) } label: { Label("複数の日付にコピー", systemImage: "plus.square.on.square") }
-                            Button(role: .destructive) {
-                                if case .task(let id) = item.source { store.delete(id) }
-                            } label: { Label("削除", systemImage: "trash") }
-                        }
-                    }
             }
             HStack(spacing: 8) {
                 Button { onAdd(day) } label: {
@@ -219,6 +223,7 @@ struct MonthDayList: View {
             }
             Text("長押しで、日付の変更・複数の日付へのコピー・削除ができます。").font(.caption2).foregroundStyle(.secondary).onlyInDemo()
         }
+        .environment(\.agendaRowActions, AgendaRowActions(onMove: { moving = $0 }, onCopy: onCopy, offersDelete: true))
         .sheet(item: $moving) { item in
             MoveToDaySheet(item: item, from: day)
                 .presentationDetents([.medium, .large])

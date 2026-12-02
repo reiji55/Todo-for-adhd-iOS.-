@@ -15,6 +15,8 @@ struct NowView: View {
     @AppStorage(MatrixLab.key) private var labOn = false
     @State private var approach: NowApproach = NowApproach.load()
     private var lab: Bool { Edition.full && labOn }
+    /// With the trial on, the boxes take the place of 負荷, so no condition narrows what is offered.
+    private var effectiveEnergy: Energy { lab ? .any : energy }
     /// The free stretch the condition was chosen in.
     @State private var chosenFor: String? = EnergyMemory.chosenFor()
     @State private var passed: [String] = PassedOver.load()
@@ -77,7 +79,7 @@ struct NowView: View {
         }
         .sheet(isPresented: $rolloverOpen) { RolloverSheet() }
         .sheet(isPresented: $candidatesOpen) {
-            CandidateSheet(energy: energy, onEnergy: setEnergy, approach: lab ? approach : nil, onApproach: setApproach, passed: passed,
+            CandidateSheet(energy: effectiveEnergy, onEnergy: setEnergy, approach: lab ? approach : nil, onApproach: setApproach, passed: passed,
                            current: work.map { "task-\($0.taskID.uuidString)" } ?? chosen) { id in
                 withAnimation(.snappy) { chosen = id }
                 candidatesOpen = false
@@ -122,9 +124,9 @@ struct NowView: View {
                 // A task started on an earlier day is not still running this morning.
                 let running = work.flatMap { Calendar.current.isDate($0.startedAt, inSameDayAs: now) ? $0 : nil }
                 let stretch = NowPlan.freeStretch(in: book, now: now)
-                let picks = ordered(NowPlan.picks(in: book, energy: energy, now: now, passed: passed), in: book)
+                let picks = ordered(NowPlan.picks(in: book, energy: effectiveEnergy, now: now, passed: passed), in: book)
                 // Whether there is anything to offer at all, whatever the condition.
-                let offers = (energy == .any ? picks : NowPlan.picks(in: book, energy: .any, now: now))
+                let offers = (effectiveEnergy == .any ? picks : NowPlan.picks(in: book, energy: .any, now: now))
                     .contains { $0.kind == .obligation || $0.kind == .candidate }
                 if let stretch, stretch.key != chosenFor, offers, running == nil, chosen == nil {
                     FreeStretchCard(stretch: stretch, now: now, onApproach: approachHandler) { setEnergy($0) }
@@ -267,7 +269,7 @@ struct NowView: View {
         guard !store.isDemo, store.closedDay != DayKey.of(now) else { return nil }
         let book = store.notebook
         let running = work.flatMap { Calendar.current.isDate($0.startedAt, inSameDayAs: now) ? $0 : nil }
-        let picks = ordered(NowPlan.picks(in: book, energy: energy, now: now, passed: passed), in: book)
+        let picks = ordered(NowPlan.picks(in: book, energy: effectiveEnergy, now: now, passed: passed), in: book)
         guard let current = resolve(running.map { "task-\($0.taskID.uuidString)" } ?? chosen, in: picks, book: book)
         else { return nil }
         return NowActivityController.state(for: current, among: picks, store: store,
@@ -463,6 +465,7 @@ private struct NowCard: View {
     let onChoose: (String) -> Void
     let onKeep: () -> Void
     let onOpen: (AgendaItem) -> Void
+    @AppStorage(MatrixLab.key) private var labOn = false
     @State private var finished = 0
     @State private var weighed = 0
     @State private var showingNote = false
@@ -597,7 +600,12 @@ private struct NowCard: View {
             }
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
             if let task {
-                EffortBadge(effort: task.effort) { cycleEffort(of: task) }
+                // The matrix trial: the box it is in takes the place of 負荷.
+                if Edition.full && labOn, let quadrant = MatrixLab.quadrant(of: pick, in: store.notebook) {
+                    QuadrantBadge(quadrant: quadrant)
+                } else {
+                    EffortBadge(effort: task.effort) { cycleEffort(of: task) }
+                }
             }
         }
     }
@@ -1422,7 +1430,11 @@ private struct CandidateSheet: View {
         var detail: [String] = []
         if !pick.label.isEmpty { detail.append(pick.label) }
         if !pick.item.project.isEmpty { detail.append(pick.item.project) }
-        if case .task(let id) = pick.item.source, let task = store.task(id) { detail.append(task.effort.label) }
+        if approach != nil {
+            if let quadrant = MatrixLab.quadrant(of: pick, in: store.notebook) { detail.append(quadrant.title) }
+        } else if case .task(let id) = pick.item.source, let task = store.task(id) {
+            detail.append(task.effort.label)
+        }
         return HStack(spacing: 12) {
             Circle().fill(urgent ? Palette.must : Palette.accent).frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {

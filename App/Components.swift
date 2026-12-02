@@ -130,6 +130,22 @@ extension Font {
 
 /// One compact row for a task or a day of a routine. Same shape for both, as asked.
 @MainActor
+/// More for a row's long press, from the screen it is on.
+struct AgendaRowActions {
+    var onMove: ((AgendaItem) -> Void)?
+    var onCopy: ((AgendaItem) -> Void)?
+    var offersDelete = false
+}
+
+private struct AgendaRowActionsKey: EnvironmentKey { static let defaultValue = AgendaRowActions() }
+
+extension EnvironmentValues {
+    var agendaRowActions: AgendaRowActions {
+        get { self[AgendaRowActionsKey.self] }
+        set { self[AgendaRowActionsKey.self] = newValue }
+    }
+}
+
 struct AgendaRow: View {
     /// card: a filled card. timeline: no surface of its own, for the raised timeline panel.
     /// loose: a dotted outline, for things without a time that are not placed yet.
@@ -137,6 +153,7 @@ struct AgendaRow: View {
     enum Style { case card, timeline, loose, raised }
     @EnvironmentObject private var store: TaskStore
     @Environment(\.openGuide) private var openGuide
+    @Environment(\.agendaRowActions) private var rowActions
     let item: AgendaItem
     var reason: String? = nil
     var showsTime = true
@@ -284,7 +301,8 @@ struct AgendaRow: View {
         }
     }
 
-    /// A long press offers only checking off (or undoing it); opening is a tap, deleting a slide.
+    /// A long press offers checking off (or undoing it); opening is a tap, deleting a slide. Where the screen
+    /// offers more (the month: another day, copies, deleting), those come after.
     @ViewBuilder private var menu: some View {
         if item.isRoutine && store.isTiming(item) {
             Button("計測をやめる（完了にしない）", systemImage: "stop") { store.cancelRoutineTimer() }
@@ -292,6 +310,15 @@ struct AgendaRow: View {
         if !item.isBlock {
             Button(item.isDone ? "未完了に戻す" : "完了にする", systemImage: item.isDone ? "arrow.uturn.backward" : "checkmark") {
                 store.toggle(item)
+            }
+        }
+        if let onMove = rowActions.onMove {
+            Button("日付を変更", systemImage: "calendar") { onMove(item) }
+        }
+        if let task, let onCopy = rowActions.onCopy {
+            Button("複数の日付にコピー", systemImage: "plus.square.on.square") { onCopy(item) }
+            if rowActions.offersDelete {
+                Button("削除", systemImage: "trash", role: .destructive) { store.delete(task.id) }
             }
         }
     }
