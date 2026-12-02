@@ -137,10 +137,10 @@ struct AgendaRowActions {
     var offersDelete = false
 }
 
-private struct AgendaRowActionsKey: EnvironmentKey { static let defaultValue = AgendaRowActions() }
+private struct AgendaRowActionsKey: EnvironmentKey { static let defaultValue: AgendaRowActions? = nil }
 
 extension EnvironmentValues {
-    var agendaRowActions: AgendaRowActions {
+    var agendaRowActions: AgendaRowActions? {
         get { self[AgendaRowActionsKey.self] }
         set { self[AgendaRowActionsKey.self] = newValue }
     }
@@ -312,12 +312,12 @@ struct AgendaRow: View {
                 store.toggle(item)
             }
         }
-        if let onMove = rowActions.onMove {
+        if let onMove = rowActions?.onMove {
             Button("日付を変更", systemImage: "calendar") { onMove(item) }
         }
-        if let task, let onCopy = rowActions.onCopy {
+        if let task, let onCopy = rowActions?.onCopy {
             Button("複数の日付にコピー", systemImage: "plus.square.on.square") { onCopy(item) }
-            if rowActions.offersDelete {
+            if rowActions?.offersDelete == true {
                 Button("削除", systemImage: "trash", role: .destructive) { store.delete(task.id) }
             }
         }
