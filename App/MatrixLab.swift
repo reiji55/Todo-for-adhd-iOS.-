@@ -182,12 +182,19 @@ enum NowApproach: String, CaseIterable, Identifiable {
 struct QuadrantBadge: View {
     let quadrant: MatrixLab.Quadrant
 
+    // The same size as the 負荷 badge it stands in for: one line, 30pt high, the mark small beside the name.
     var body: some View {
-        Label(quadrant.title, systemImage: quadrant.symbol)
-            .font(.caption.weight(.bold)).foregroundStyle(quadrant.color)
-            .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(quadrant.color.opacity(0.12), in: Capsule())
-            .accessibilityLabel("マトリクス：\(quadrant.title)")
+        HStack(spacing: 5) {
+            Image(systemName: quadrant.symbol).font(.system(size: 11, weight: .bold))
+            Text(quadrant.title).font(.caption.weight(.bold)).lineLimit(1)
+        }
+        .foregroundStyle(quadrant.color)
+        .padding(.horizontal, 11).frame(minHeight: 30)
+        .background(quadrant.color.opacity(0.12), in: Capsule())
+        .fixedSize()
+        .frame(minHeight: 44)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("マトリクス：\(quadrant.title)")
     }
 }
 
