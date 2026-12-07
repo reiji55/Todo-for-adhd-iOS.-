@@ -275,12 +275,6 @@ shot sharing-settings
 launch -uiTab 1 >/dev/null
 sleep 4
 shot week
-launch -uiTab 1 -uiWeekSheetOpen >/dev/null
-sleep 4
-shot week-sheet
-launch -uiTab 1 -uiWeekSheetFull >/dev/null
-sleep 4
-shot week-sheet-full
 launch -uiTab 1 -uiCalendarMonth >/dev/null
 sleep 4
 shot month

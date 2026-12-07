@@ -182,27 +182,43 @@ struct MonthDayList: View {
     let now: Date
     let onOpen: (AgendaItem) -> Void
     let onAdd: (Date) -> Void
-    /// Its hours, in the week's timetable.
-    var onTimetable: (() -> Void)? = nil
     /// 複数の日付にコピー: the days tapped next get a copy.
     let onCopy: (AgendaItem) -> Void
     @State private var moving: AgendaItem?
+    /// The day as a list, or hour by hour.
+    @AppStorage("horme.dayPanelTimetable") private var asTimetable = false
 
     var body: some View {
+        // Held time (sleep, work) stays off the calendar.
         let items = Agenda.items(on: day, tasks: store.notebook.tasks, routines: store.notebook.routines).filter { !$0.isBlock }
+        let isToday = Calendar.current.isDate(day, inSameDayAs: now)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(day.formatted(.dateTime.year().month().day().weekday(.abbreviated))).font(.title3.weight(.heavy))
-                if Calendar.current.isDate(day, inSameDayAs: now) {
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                if isToday {
                     Text("今日").font(.caption.weight(.bold)).foregroundStyle(Palette.accent)
                 }
-                Spacer()
+                Spacer(minLength: 4)
+                Picker("表示", selection: $asTimetable) {
+                    Image(systemName: "list.bullet").tag(false).accessibilityLabel("一覧")
+                    Image(systemName: "clock").tag(true).accessibilityLabel("時間割")
+                }
+                .pickerStyle(.segmented).frame(width: 96)
             }
             if items.isEmpty {
                 Text("予定はありません").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 4)
             }
-            ForEach(items) { item in
-                AgendaRow(item: item, onOpen: onOpen)
+            if asTimetable {
+                let timed = items.filter { $0.slot != nil }
+                if !timed.isEmpty {
+                    TimedSchedule(items: timed, held: [], now: now, showsNow: isToday, onOpen: onOpen)
+                }
+                ForEach(items.filter { $0.slot == nil }) { item in AgendaRow(item: item, onOpen: onOpen) }
+            } else {
+                ForEach(items) { item in
+                    AgendaRow(item: item, onOpen: onOpen)
+                }
             }
             HStack(spacing: 8) {
                 Button { onAdd(day) } label: {
@@ -211,15 +227,6 @@ struct MonthDayList: View {
                         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
                 }
                 .buttonStyle(.plain)
-                if let onTimetable {
-                    Button(action: onTimetable) {
-                        Image(systemName: "clock").font(.subheadline.weight(.semibold))
-                            .frame(width: 52, height: 46)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("この日の時間割")
-                }
             }
             Text("長押しで、日付の変更・複数の日付へのコピー・削除ができます。").font(.caption2).foregroundStyle(.secondary).onlyInDemo()
         }
@@ -325,7 +332,6 @@ struct TabletCalendarView: View {
                     }
                     ScrollView {
                         MonthDayList(day: chosen, now: Date(), onOpen: onOpen, onAdd: onAdd,
-                                     onTimetable: { weekDay = chosen; withAnimation(.snappy) { monthMode = false } },
                                      onCopy: { item in copiedCount = 0; copying = item })
                             .padding(.bottom, 90)
                     }
