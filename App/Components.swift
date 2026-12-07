@@ -16,6 +16,11 @@ enum ProjectColor {
         return Int(hash % UInt32(Self.light.count))
     }
 
+    static func key(for item: AgendaItem) -> String {
+        if !item.project.isEmpty { return item.project }
+        return item.isEvent ? "予定:" + item.title : ""
+    }
+
     static func color(for name: String) -> Color? {
         guard let i = index(for: name) else { return nil }
         return Color(UIColor { traits in
@@ -55,6 +60,10 @@ extension TaskStore {
     func colorName(forProject project: String) -> String {
         project
     }
+
+    /// The color of a thing: its project's; an event in no project takes one from its own name, so 休日 and
+    /// 歯医者 differ in the month while every 休日 looks alike.
+    func colorName(for item: AgendaItem) -> String { ProjectColor.key(for: item) }
 }
 
 extension View {
@@ -277,7 +286,7 @@ struct AgendaRow: View {
         .padding(.trailing, style == .timeline || guide != nil ? 4 : 10)
         .background { surface }
         .overlay(alignment: .leading) {
-            if style != .timeline, let color = ProjectColor.color(for: store.colorName(forProject: item.project)) {
+            if style != .timeline, let color = ProjectColor.color(for: store.colorName(for: item)) {
                 RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 3).padding(.vertical, 10)
             }
         }

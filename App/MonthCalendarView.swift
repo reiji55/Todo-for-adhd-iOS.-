@@ -153,7 +153,7 @@ private struct MonthLine: View {
     let item: AgendaItem
 
     var body: some View {
-        let color = ProjectColor.color(for: store.colorName(forProject: item.project)) ?? Palette.accent
+        let color = ProjectColor.color(for: store.colorName(for: item)) ?? Palette.accent
         HStack(spacing: 2) {
             RoundedRectangle(cornerRadius: 1).fill(color).frame(width: 2, height: 10)
             // Over a frame of the day's width, so a long name never widens the day.

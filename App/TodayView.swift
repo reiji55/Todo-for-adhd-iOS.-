@@ -73,7 +73,8 @@ struct TodayView: View {
         let untimed = items.filter { $0.slot == nil }
         return LazyVStack(alignment: .leading, spacing: 10) {
             DaySwitcher(offset: $dayOffset, now: now)
-            SectionHeading(title: "\(DaySwitcher.name(for: dayOffset))の時間割")
+            // Further than 2 days off, the date itself says more than "5日後".
+            SectionHeading(title: "\(abs(dayOffset) > 2 ? day.formatted(.dateTime.month().day().weekday(.abbreviated)) : DaySwitcher.name(for: dayOffset))の時間割")
             if items.isEmpty && held.isEmpty {
                 Text("\(DaySwitcher.name(for: dayOffset))の予定はありません。")
                     .font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 6)
@@ -858,26 +859,38 @@ struct RolloverSheet: View {
     }
 }
 
-/// Five fixed positions centered on the real today, never on the selected date.
+/// Five days in a row. Near today they stay centered on the real today; further out they follow the chosen
+/// day. A swipe across them moves by days (harder, further), and the calendar button jumps to any day.
 struct DaySwitcher: View {
     @Binding var offset: Int
     let now: Date
     var tomorrowCount = 0
+    @State private var jumping = false
 
     static func name(for offset: Int) -> String {
         switch offset {
         case -2: return "一昨日"
         case -1: return "昨日"
+        case 0: return "今日"
         case 1: return "明日"
         case 2: return "明後日"
-        default: return "今日"
+        default: return offset > 0 ? "\(offset)日後" : "\(-offset)日前"
+        }
+    }
+
+    private static func caption(for value: Int) -> String {
+        switch value {
+        case -2: return "2日前"
+        case 2: return "2日後"
+        default: return name(for: value)
         }
     }
 
     var body: some View {
         let calendar = Calendar.current
+        let center = abs(offset) <= 2 ? 0 : offset
         HStack(spacing: 8) {
-            ForEach(-2...2, id: \.self) { value in
+            ForEach((center - 2)...(center + 2), id: \.self) { value in
                 let day = calendar.date(byAdding: .day, value: value, to: now) ?? now
                 let selected = value == offset
                 Button { withAnimation(.snappy) { offset = value } } label: {
@@ -886,7 +899,7 @@ struct DaySwitcher: View {
                         Text("\(calendar.component(.day, from: day))")
                             .font(.system(.title2, design: .rounded).weight(.bold)).monospacedDigit()
                             .lineLimit(1).minimumScaleFactor(0.5)
-                        Text(value == -2 ? "2日前" : value == 2 ? "2日後" : Self.name(for: value))
+                        Text(Self.caption(for: value))
                             .font(.caption2).lineLimit(1).minimumScaleFactor(0.5)
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -911,11 +924,65 @@ struct DaySwitcher: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier("timetableDay\(value)")
             }
+            Button { jumping = true } label: {
+                Image(systemName: "calendar").font(.body.weight(.semibold)).foregroundStyle(Palette.accent)
+                    .frame(width: 34).frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("日付を選ぶ")
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 4)
+        // Across the days: one day for a short swipe, more the harder it is thrown.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    let dx = value.predictedEndTranslation.width
+                    guard abs(value.translation.width) > abs(value.translation.height), abs(dx) > 40 else { return }
+                    let days = max(1, min(30, Int((abs(dx) / 70).rounded())))
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    withAnimation(.snappy) { offset += dx < 0 ? days : -days }
+                }
+        )
+        .sheet(isPresented: $jumping) {
+            DayJumpSheet(offset: $offset, now: now).presentationDetents([.medium, .large])
+        }
     }
 
     private static func weekday(_ date: Date) -> String {
         ["日", "月", "火", "水", "木", "金", "土"][(Calendar.current.component(.weekday, from: date) - 1) % 7]
+    }
+}
+
+/// Any day for the timetable, from a calendar; 今日 goes back.
+private struct DayJumpSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var offset: Int
+    let now: Date
+    @State private var day = Date()
+
+    var body: some View {
+        NavigationStack {
+            DatePicker("日付", selection: $day, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .padding(.horizontal)
+                .navigationTitle("日付を選ぶ")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("今日") { withAnimation(.snappy) { offset = 0 }; dismiss() }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("この日") {
+                            let calendar = Calendar.current
+                            let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: day)).day ?? 0
+                            withAnimation(.snappy) { offset = days }
+                            dismiss()
+                        }
+                    }
+                }
+        }
+        .onAppear { day = Calendar.current.date(byAdding: .day, value: offset, to: now) ?? now }
     }
 }

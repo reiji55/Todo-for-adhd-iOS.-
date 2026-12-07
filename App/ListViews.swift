@@ -307,19 +307,11 @@ struct ListPage: View {
                     HStack(spacing: 12) {
                         Image(systemName: "plus").font(.body.weight(.semibold)).foregroundStyle(Palette.accent)
                             .frame(width: 28)
-                        // Wrapped over lines as it is typed; Return adds it and starts the next one.
+                        // Return starts a new line in the same thing; 完了 over the keyboard (or a tap elsewhere) adds it.
                         TextField("追加", text: $draft, axis: .vertical)
-                            .lineLimit(1...6)
+                            .lineLimit(1...8)
                             .focused($adding)
-                            .submitLabel(.next)
-                            .onChange(of: draft) { _, text in
-                                if text.contains("\n") {
-                                    draft = text.replacingOccurrences(of: "\n", with: "")
-                                    add()
-                                } else {
-                                    Drafts.save(Self.draftKey(listID), text)
-                                }
-                            }
+                            .onChange(of: draft) { _, text in Drafts.save(Self.draftKey(listID), text) }
                             // Leaving the line (a tap elsewhere, the keyboard put away) adds what was written.
                             .onChange(of: adding) { was, now in if was && !now { add(keepGoing: false) } }
                             .accessibilityIdentifier("addListItem")
@@ -349,7 +341,13 @@ struct ListPage: View {
                 .onTapGesture { dismissKeyboard() }
                 .accessibilityHidden(true)
         }
-        // No 完了 bar over the keyboard: Return adds the next thing, and a tap elsewhere ends.
+        // Return is a new line, so 完了 over the keyboard ends writing (a tap elsewhere does too).
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完了") { dismissKeyboard() }.fontWeight(.semibold).accessibilityIdentifier("keyboardDone")
+            }
+        }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(Self.longName(list.name) ? "" : list.name)
         .navigationBarTitleDisplayMode(Self.longName(list.name) ? .inline : .large)
@@ -444,15 +442,8 @@ struct ListPage: View {
                     HStack(spacing: 12) {
                         Image(systemName: "plus").font(.body.weight(.semibold)).foregroundStyle(Palette.accent).frame(width: 28)
                         TextField("\(heading)に追加", text: $headingDraft, axis: .vertical)
-                            .lineLimit(1...6)
+                            .lineLimit(1...8)
                             .focused($headingFocused)
-                            .submitLabel(.next)
-                            .onChange(of: headingDraft) { _, text in
-                                if text.contains("\n") {
-                                    headingDraft = text.replacingOccurrences(of: "\n", with: "")
-                                    addUnderHeading(heading)
-                                }
-                            }
                             .onChange(of: headingFocused) { was, now in if was && !now { addUnderHeading(heading, keepGoing: false) } }
                     }
                     .padding(.horizontal, 12).frame(minHeight: 50)
@@ -530,12 +521,9 @@ private struct ListItemRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 if editing {
                     // Wrapped over lines as it was shown, so writing starts where the eye already is.
+                    // Return is a new line; 完了 over the keyboard or a tap elsewhere ends the editing.
                     TextField("名前", text: $draft, axis: .vertical)
-                        .font(.body).lineLimit(1...8).focused($focused).submitLabel(.done)
-                        .onChange(of: draft) { _, text in
-                            // Return ends the editing instead of starting a new line.
-                            if text.contains("\n") { draft = text.replacingOccurrences(of: "\n", with: ""); focused = false }
-                        }
+                        .font(.body).lineLimit(1...8).focused($focused)
                         .task { focused = true }
                         .accessibilityIdentifier("listItemTitleField")
                 } else {

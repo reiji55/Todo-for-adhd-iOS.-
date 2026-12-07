@@ -713,7 +713,7 @@ private struct WeekBlock: View {
     var selected = false
 
     var body: some View {
-        let colorName = store.colorName(forProject: item.project)
+        let colorName = store.colorName(for: item)
         let accent = ProjectColor.color(for: colorName) ?? Palette.accent
         let shape = RoundedRectangle(cornerRadius: 7)
         // Room for a time line, then as many 12pt title lines as fit.

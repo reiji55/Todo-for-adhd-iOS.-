@@ -1335,7 +1335,7 @@ private struct FlowBlock: View {
 
     var body: some View {
         let item = block.item
-        let color = ProjectColor.color(for: store.colorName(forProject: item.project)) ?? Palette.accent
+        let color = ProjectColor.color(for: store.colorName(for: item)) ?? Palette.accent
         HStack(alignment: .top, spacing: 4) {
             ZStack(alignment: .topLeading) {
                 if item.isEvent {

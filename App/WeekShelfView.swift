@@ -834,7 +834,7 @@ struct ShelfChip: View {
     var lines = 1
 
     var body: some View {
-        let color = ProjectColor.color(for: store.colorName(forProject: item.project)) ?? Palette.accent
+        let color = ProjectColor.color(for: store.colorName(for: item)) ?? Palette.accent
         VStack(alignment: .leading, spacing: 0) {
             if let slot = item.slot {
                 Text(roomy ? slot.label : slot.startLabel).font(.system(size: roomy ? 10 : 9, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
@@ -1095,7 +1095,7 @@ private struct SheetBlock: View {
     var highlighted = false
 
     var body: some View {
-        let color = ProjectColor.color(for: store.colorName(forProject: item.project)) ?? Palette.accent
+        let color = ProjectColor.color(for: store.colorName(for: item)) ?? Palette.accent
         let ink = item.isEvent ? color : (scheme == .dark ? Color.black.opacity(0.85) : Color.white)
         VStack(alignment: .leading, spacing: 1) {
             Text(item.title).font(.system(size: 12, weight: .bold)).lineLimit(height > 40 ? 2 : 1)

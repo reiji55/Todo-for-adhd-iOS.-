@@ -113,7 +113,9 @@ struct RootView: View {
         .sheet(item: $quickAdd) { route in
             switch route.kind {
             case .task: QuickAddSheet(day: route.day)
-            case .event: QuickAddSheet(day: route.day, isEvent: true)
+            // An event opens the full editor straight away: its memo, place and related tasks are written there.
+            case .event: TaskEditor(task: TaskItem(title: "", plannedAt: Calendar.current.startOfDay(for: route.day ?? Date()),
+                                                   isEvent: true), original: nil)
             case .routine: RoutineEditor(routine: Routine(title: "", time: "19:00-20:00"))
             case .idea: IdeaQuickSheet()
             }
@@ -498,7 +500,7 @@ struct HormeTabBar: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             ForEach(RootView.Tab.allCases, id: \.rawValue) { tab in
-                if tab == .today { todayButton } else { item(tab) }
+                if tab == .today { todayButton } else if tab == .week { CalendarTabItem(selection: $selection) } else { item(tab) }
             }
         }
         .padding(.horizontal, 6).padding(.top, 6).padding(.bottom, 2)
@@ -558,6 +560,83 @@ struct HormeTabBar: View {
         .accessibilityLabel("今日")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .animation(.snappy(duration: 0.2), value: selected)
+    }
+}
+
+/// カレンダー in the tab bar. A tap opens it, and a tap while it is open turns 週 and 月; held, 週 and 月 rise
+/// above it, and sliding the finger to one and letting go opens the calendar in that view.
+@MainActor
+private struct CalendarTabItem: View {
+    @Binding var selection: Int
+    @AppStorage("horme.calendarMonth") private var monthMode = false
+    /// Held: the choice under the finger (true for 月), shown above the tab.
+    @State private var choosing: Bool?
+    @State private var width: CGFloat = 70
+
+    private var selected: Bool { selection == RootView.Tab.week.rawValue }
+
+    var body: some View {
+        let tab = RootView.Tab.week
+        VStack(spacing: 3) {
+            HormeTabGlyph(tab: tab)
+                .font(.system(size: 21, weight: selected ? .semibold : .regular)).frame(height: 26)
+            Text(selected ? (monthMode ? "月" : "週") : tab.title).font(.system(size: 10, weight: selected ? .bold : .medium))
+        }
+        .foregroundStyle(selected ? Palette.accent : Color.secondary)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .contentShape(Rectangle())
+        .background { GeometryReader { proxy in Color.clear.onAppear { width = proxy.size.width } } }
+        .overlay(alignment: .top) {
+            if let month = choosing {
+                HStack(spacing: 6) {
+                    pill("週", lit: !month)
+                    pill("月", lit: month)
+                }
+                .fixedSize()
+                .offset(y: -58)
+                .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
+                .allowsHitTesting(false)
+            }
+        }
+        .animation(.spring(response: 0.25, dampingFraction: 0.75), value: choosing)
+        .gesture(
+            LongPressGesture(minimumDuration: 0.3)
+                .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
+                .onChanged { value in
+                    guard case .second(true, let drag) = value else { return }
+                    let month = drag.map { $0.location.x > width / 2 } ?? monthMode
+                    if choosing == nil { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+                    else if choosing != month { UISelectionFeedbackGenerator().selectionChanged() }
+                    choosing = month
+                }
+                .onEnded { _ in
+                    if let month = choosing {
+                        monthMode = month
+                        selection = RootView.Tab.week.rawValue
+                    }
+                    choosing = nil
+                }
+                .exclusively(before: TapGesture().onEnded {
+                    if selected { withAnimation(.snappy) { monthMode.toggle() } } else { selection = RootView.Tab.week.rawValue }
+                })
+        )
+        .tutorialSpot(.tab(tab), cornerRadius: 12, tab: selection)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tab.title)
+        .accessibilityValue(monthMode ? "月" : "週")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : [.isButton])
+        .accessibilityAction { selection = RootView.Tab.week.rawValue }
+        .accessibilityAction(named: "週で開く") { monthMode = false; selection = RootView.Tab.week.rawValue }
+        .accessibilityAction(named: "月で開く") { monthMode = true; selection = RootView.Tab.week.rawValue }
+    }
+
+    private func pill(_ title: String, lit: Bool) -> some View {
+        Text(title).font(.system(size: 15, weight: .heavy))
+            .foregroundStyle(lit ? Color.white : Palette.accent)
+            .frame(width: 52, height: 44)
+            .background(lit ? Palette.accent : Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+            .scaleEffect(lit ? 1.08 : 1)
     }
 }
 

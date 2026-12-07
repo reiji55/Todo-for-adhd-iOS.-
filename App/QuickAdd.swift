@@ -105,6 +105,8 @@ struct QuickAddSheet: View {
             }
             .onChange(of: isEvent) { _, event in
                 if event && day == nil { day = Calendar.current.startOfDay(for: Date()) }
+                // An event is written in the full editor, without asking for くわしく書く first.
+                if event && details == nil { details = makeTask() }
             }
             .onChange(of: day) { _, day in if day == nil { slot = nil } }
             .onChange(of: title) { _, text in if keepsDraft { Drafts.save(Self.draftKey, text) } }
