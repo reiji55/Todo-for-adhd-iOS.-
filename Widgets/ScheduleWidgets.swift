@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -6,6 +7,60 @@ import WidgetKit
 struct ScheduleEntry: TimelineEntry {
     let date: Date
     let snapshot: ScheduleSnapshot?
+    /// The month widget: the month shown (0 this month, -1 the one before, 1 the next) and the day tapped in it.
+    var monthOffset = 0
+    var chosenDay: String? = nil
+}
+
+/// What was tapped on the month widget, kept in the extension. A choice from an earlier day is let go, so each
+/// morning the widget starts again from today.
+enum MonthWidgetState {
+    private static let dayKey = "monthWidget.day", offsetKey = "monthWidget.offset", setOnKey = "monthWidget.setOn"
+
+    static func read(now: Date = Date()) -> (offset: Int, day: String?) {
+        let defaults = UserDefaults.standard
+        guard defaults.string(forKey: setOnKey) == ScheduleSnapshot.key(now) else { return (0, nil) }
+        return (defaults.integer(forKey: offsetKey), defaults.string(forKey: dayKey))
+    }
+
+    static func write(offset: Int, day: String?, now: Date = Date()) {
+        let defaults = UserDefaults.standard
+        defaults.set(offset, forKey: offsetKey)
+        defaults.set(day, forKey: dayKey)
+        defaults.set(ScheduleSnapshot.key(now), forKey: setOnKey)
+    }
+}
+
+/// A day tapped on the month widget: its things show under the month; tapped again, the next days show again.
+struct ChooseMonthDayIntent: AppIntent {
+    static let title: LocalizedStringResource = "月の予定で日を選ぶ"
+    static let isDiscoverable = false
+    @Parameter(title: "日") var day: String
+
+    init() {}
+    init(day: String) { self.day = day }
+
+    func perform() async throws -> some IntentResult {
+        let state = MonthWidgetState.read()
+        MonthWidgetState.write(offset: state.offset, day: state.day == day || day.isEmpty ? nil : day)
+        return .result()
+    }
+}
+
+/// ‹ and › on the month widget: the month before or after (as far as the widget has the days).
+struct TurnMonthWidgetIntent: AppIntent {
+    static let title: LocalizedStringResource = "月の予定で月を移る"
+    static let isDiscoverable = false
+    @Parameter(title: "向き") var by: Int
+
+    init() {}
+    init(by: Int) { self.by = by }
+
+    func perform() async throws -> some IntentResult {
+        let state = MonthWidgetState.read()
+        MonthWidgetState.write(offset: max(-1, min(1, state.offset + by)), day: nil)
+        return .result()
+    }
 }
 
 /// Redrawn when an item starts or ends (so "next" moves on) and at midnight; the app asks for a redraw
@@ -33,7 +88,10 @@ struct ScheduleProvider: TimelineProvider {
                 if moment > now && moment < midnight { moments.insert(moment) }
             }
         }
-        let entries = moments.sorted().prefix(40).map { ScheduleEntry(date: $0, snapshot: snapshot) }
+        let state = MonthWidgetState.read(now: now)
+        let entries = moments.sorted().prefix(40).map {
+            ScheduleEntry(date: $0, snapshot: snapshot, monthOffset: state.offset, chosenDay: state.day)
+        }
         completion(Timeline(entries: Array(entries), policy: .after(midnight)))
     }
 }
@@ -373,13 +431,24 @@ struct MonthWidgetView: View {
         let calendar = Calendar.current
         let snapshot = entry.snapshot ?? ScheduleSnapshot()
         let today = calendar.startOfDay(for: entry.date)
-        let weeks = Self.weeks(of: today)
-        let upcoming = snapshot.upcoming(from: entry.date, days: 14)
+        let shown = calendar.date(byAdding: .month, value: entry.monthOffset, to: today) ?? today
+        let weeks = Self.weeks(of: shown)
+        let chosen = entry.chosenDay.flatMap { key in weeks.joined().compactMap { $0 }.first { ScheduleSnapshot.key($0) == key } }
         let rows = weeks.count > 5 ? 3 : 4
         VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("\(calendar.component(.month, from: today))月").font(.system(size: 15, weight: .heavy))
+            HStack(alignment: .center, spacing: 4) {
+                Text("\(calendar.component(.month, from: shown))月").font(.system(size: 15, weight: .heavy))
                     .foregroundStyle(ProjectPalette.green)
+                Button(intent: TurnMonthWidgetIntent(by: -1)) {
+                    Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold)).frame(width: 26, height: 20)
+                }
+                .buttonStyle(.plain).foregroundStyle(entry.monthOffset > -1 ? ProjectPalette.green : Color.secondary.opacity(0.3))
+                .disabled(entry.monthOffset <= -1)
+                Button(intent: TurnMonthWidgetIntent(by: 1)) {
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).frame(width: 26, height: 20)
+                }
+                .buttonStyle(.plain).foregroundStyle(entry.monthOffset < 1 ? ProjectPalette.green : Color.secondary.opacity(0.3))
+                .disabled(entry.monthOffset >= 1)
                 Spacer()
                 Text("Horme").font(.system(size: 9.5)).foregroundStyle(.secondary)
             }
@@ -392,16 +461,7 @@ struct MonthWidgetView: View {
                 HStack(spacing: 0) {
                     ForEach(Array(week.enumerated()), id: \.offset) { _, day in
                         if let day {
-                            let isToday = calendar.isDate(day, inSameDayAs: today)
-                            VStack(spacing: 1) {
-                                Text("\(calendar.component(.day, from: day))")
-                                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                                    .foregroundStyle(isToday ? Color.white : weekdayColor(day))
-                                    .frame(width: 20, height: 20)
-                                    .background { if isToday { Circle().fill(ProjectPalette.green) } }
-                                Dots(items: snapshot.items(on: day).filter { !$0.isDone && $0.routine != true })
-                            }
-                            .frame(maxWidth: .infinity)
+                            dayCell(day, today: today, chosen: chosen, snapshot: snapshot)
                         } else {
                             Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
                         }
@@ -409,16 +469,66 @@ struct MonthWidgetView: View {
                 }
             }
             Divider().padding(.vertical, 2)
-            if upcoming.isEmpty {
-                Text("この先2週間、予定はありません").font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            ForEach(upcoming.prefix(rows)) { dated in
-                ScheduleRow(item: dated.item, lead: dayLabel(dated.day, now: entry.date))
+            if let chosen {
+                chosenDay(chosen, snapshot: snapshot, rows: rows)
+            } else {
+                let upcoming = snapshot.upcoming(from: entry.date, days: 14)
+                if upcoming.isEmpty {
+                    Text("この先2週間、予定はありません").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                ForEach(upcoming.prefix(rows)) { dated in
+                    ScheduleRow(item: dated.item, lead: dayLabel(dated.day, now: entry.date))
+                }
             }
             Spacer(minLength: 0)
         }
         .widgetURL(ScheduleSnapshot.openURL)
         .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
+    }
+
+    /// A day: a tap shows its things under the month (and a second tap goes back to what is coming up).
+    private func dayCell(_ day: Date, today: Date, chosen: Date?, snapshot: ScheduleSnapshot) -> some View {
+        let calendar = Calendar.current
+        let isToday = calendar.isDate(day, inSameDayAs: today)
+        let isChosen = chosen.map { calendar.isDate($0, inSameDayAs: day) } ?? false
+        return Button(intent: ChooseMonthDayIntent(day: ScheduleSnapshot.key(day))) {
+            VStack(spacing: 1) {
+                Text("\(calendar.component(.day, from: day))")
+                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(isToday ? Color.white : weekdayColor(day))
+                    .frame(width: 20, height: 20)
+                    .background { if isToday { Circle().fill(ProjectPalette.green) } }
+                Dots(items: snapshot.items(on: day).filter { !$0.isDone && $0.routine != true })
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 1)
+            .background {
+                if isChosen { RoundedRectangle(cornerRadius: 6).fill(ProjectPalette.green.opacity(0.14)) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The tapped day's things, timed ones first, with × to go back.
+    @ViewBuilder private func chosenDay(_ day: Date, snapshot: ScheduleSnapshot, rows: Int) -> some View {
+        let items = snapshot.items(on: day).filter { !$0.isDone }
+        HStack {
+            Text(day.formatted(.dateTime.month().day().weekday(.abbreviated))).font(.system(size: 12, weight: .heavy))
+                .foregroundStyle(ProjectPalette.green)
+            Spacer()
+            Button(intent: ChooseMonthDayIntent(day: "")) {
+                Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        if items.isEmpty {
+            Text("予定はありません").font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+        ForEach(Array(items.prefix(rows).enumerated()), id: \.offset) { _, item in ScheduleRow(item: item) }
+        if items.count > rows {
+            Text("ほか\(items.count - rows)件").font(.system(size: 10)).foregroundStyle(.secondary)
+        }
     }
 
     /// The month as weeks from Monday, with nil before the first and after the last day.

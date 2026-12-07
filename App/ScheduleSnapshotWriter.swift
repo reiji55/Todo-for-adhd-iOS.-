@@ -25,12 +25,16 @@ enum ScheduleSnapshotWriter {
         if ScheduleSnapshot.write(snapshot) { WidgetCenter.shared.reloadAllTimelines() }
     }
 
-    /// From the first of this month (the month widget shows all of it) to six weeks on.
+    /// From the first of last month to the end of next month (the month widget turns between them).
     static func make(from book: Notebook, now: Date, calendar: Calendar = .current) -> ScheduleSnapshot {
         let today = calendar.startOfDay(for: now)
         let monthStart = calendar.date(from: calendar.dateComponents([.year, .month], from: today)) ?? today
-        let first = min(monthStart, calendar.date(byAdding: .day, value: -7, to: today) ?? today)
-        let last = calendar.date(byAdding: .day, value: 42, to: today) ?? today
+        // The month widget can show the month before and after this one too.
+        let previousMonth = calendar.date(byAdding: .month, value: -1, to: monthStart) ?? monthStart
+        let first = min(previousMonth, calendar.date(byAdding: .day, value: -7, to: today) ?? today)
+        let afterNext = calendar.date(byAdding: .month, value: 2, to: monthStart) ?? monthStart
+        let last = max(calendar.date(byAdding: .day, value: -1, to: afterNext) ?? today,
+                       calendar.date(byAdding: .day, value: 42, to: today) ?? today)
         var snapshot = ScheduleSnapshot(made: now)
         var day = first
         while day <= last {
