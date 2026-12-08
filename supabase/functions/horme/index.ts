@@ -1,5 +1,7 @@
 // Supabase Edge Function: /functions/v1/horme/<HORME_KEY>/sync for the app, /mcp for Claude.
 // The key in the path is the only credential, like the task-3days connector; a wrong key answers 404.
+// HORME_KEY opens the owner's records (horme_records). A guest's key, listed in horme_guests by its SHA-256,
+// opens only that guest's records (horme_guest_records), so friends and the owner never see each other's.
 // Deploy with JWT verification off (the path key replaces it).
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -11,7 +13,7 @@ const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPAB
   auth: { persistSession: false },
 });
 
-const store: RecordStore = {
+const ownerStore: RecordStore = {
   // Read in pages: the API returns at most 1000 rows per request, and deleted items stay as markers.
   async load() {
     const records: SyncRecord[] = [];
@@ -28,6 +30,39 @@ const store: RecordStore = {
   },
 };
 
+function guestStore(guest: string): RecordStore {
+  return {
+    async load() {
+      const records: SyncRecord[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from("horme_guest_records").select("payload").eq("guest", guest)
+          .order("id").range(from, from + 999);
+        if (error) throw new Error(error.message);
+        records.push(...(data ?? []).map((row: { payload: SyncRecord }) => row.payload));
+        if (!data || data.length < 1000) return records;
+      }
+    },
+    async merge(changes) {
+      const { error } = await supabase.rpc("horme_guest_merge", { who: guest, incoming: changes });
+      if (error) throw new Error(error.message);
+    },
+  };
+}
+
+async function sha256(text: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// The records a key opens: the owner's, one guest's, or none.
+async function storeFor(key: string): Promise<RecordStore | null> {
+  if (sameSecret(key, Deno.env.get("HORME_KEY") ?? "")) return ownerStore;
+  if (key.length < 24) return null;
+  const { data, error } = await supabase.from("horme_guests").select("guest").eq("key_hash", await sha256(key)).maybeSingle();
+  if (error || !data) return null;
+  return guestStore((data as { guest: string }).guest);
+}
+
 function sameSecret(a: string, b: string) {
   if (!a || !b || a.length !== b.length) return false;
   let diff = 0;
@@ -42,7 +77,8 @@ Deno.serve(async (req) => {
   const parts = new URL(req.url).pathname.split("/").filter(Boolean);
   const at = parts.indexOf("horme");
   const [key, route] = [parts[at + 1] ?? "", parts[at + 2] ?? ""];
-  if (!sameSecret(key, Deno.env.get("HORME_KEY") ?? "")) return json({ error: "not found" }, 404);
+  const store = await storeFor(key);
+  if (!store) return json({ error: "not found" }, 404);
 
   if (route === "sync") {
     if (req.method !== "POST") return json({ error: "method not allowed" }, 405);

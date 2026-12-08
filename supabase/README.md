@@ -15,3 +15,12 @@ Hormeのデータを、Claudeのカスタムコネクタ（MCP）から読み書
 3. シークレット `HORME_KEY` に32文字以上のランダムな文字列を設定する。
 4. アプリの「設定とデータ」→「Claudeとの連携」に `https://<project>.supabase.co/functions/v1/horme/<HORME_KEY>` を貼って接続する。
 5. 同じ画面の「Claudeのコネクタ用URLをコピー」で出る `…/mcp` を、claude.ai の「設定 → コネクタ → カスタムコネクタを追加」に登録する。
+
+## 友達（ゲスト）の連携
+
+`HORME_KEY` は持ち主の連携。友達には、それぞれ別の鍵を発行する。友達のデータは `horme_guest_records` に名前ごとに分けて置かれ、持ち主や他の友達のデータとは混ざらない。
+
+1. 40文字ほどのランダムな鍵を作る（例 `openssl rand -hex 20`）。
+2. 鍵のSHA-256を登録する：`insert into horme_guests (key_hash, guest) values (encode(sha256('<鍵>'::bytea), 'hex'), '<名前>');`（表には鍵そのものは残らない）
+3. 友達に `https://<project>.supabase.co/functions/v1/horme/<鍵>` を渡す。アプリの「Claudeとの連携」に貼り、コネクタには末尾に `/mcp` を付けたURLを登録してもらう。
+4. やめるときは `delete from horme_guests where guest = '<名前>';`（その友達のデータも消える）。
