@@ -563,8 +563,8 @@ struct HormeTabBar: View {
     }
 }
 
-/// カレンダー in the tab bar. A tap opens it, and a tap while it is open turns 週 and 月; held, 週 and 月 rise
-/// above it, and sliding the finger to one and letting go opens the calendar in that view.
+/// カレンダー in the tab bar. A tap opens it as it was last left (週 or 月), like any other tab; held, 週 and 月
+/// rise above it, and sliding the finger to one and letting go opens the calendar in that view.
 @MainActor
 private struct CalendarTabItem: View {
     @Binding var selection: Int
@@ -577,14 +577,17 @@ private struct CalendarTabItem: View {
 
     var body: some View {
         let tab = RootView.Tab.week
-        VStack(spacing: 3) {
-            HormeTabGlyph(tab: tab)
-                .font(.system(size: 21, weight: selected ? .semibold : .regular)).frame(height: 26)
-            Text(selected ? (monthMode ? "月" : "週") : tab.title).font(.system(size: 10, weight: selected ? .bold : .medium))
+        Button { selection = tab.rawValue } label: {
+            VStack(spacing: 3) {
+                HormeTabGlyph(tab: tab)
+                    .font(.system(size: 21, weight: selected ? .semibold : .regular)).frame(height: 26)
+                Text(selected ? (monthMode ? "月" : "週") : tab.title).font(.system(size: 10, weight: selected ? .bold : .medium))
+            }
+            .foregroundStyle(selected ? Palette.accent : Color.secondary)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .contentShape(Rectangle())
         }
-        .foregroundStyle(selected ? Palette.accent : Color.secondary)
-        .frame(maxWidth: .infinity, minHeight: 48)
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
         .background { GeometryReader { proxy in Color.clear.onAppear { width = proxy.size.width } } }
         .overlay(alignment: .top) {
             if let month = choosing {
@@ -599,7 +602,8 @@ private struct CalendarTabItem: View {
             }
         }
         .animation(.spring(response: 0.25, dampingFraction: 0.75), value: choosing)
-        .gesture(
+        // Alongside the button, so a plain tap is never held back waiting to see if the finger stays.
+        .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.3)
                 .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
                 .onChanged { value in
@@ -616,9 +620,6 @@ private struct CalendarTabItem: View {
                     }
                     choosing = nil
                 }
-                .exclusively(before: TapGesture().onEnded {
-                    if selected { withAnimation(.snappy) { monthMode.toggle() } } else { selection = RootView.Tab.week.rawValue }
-                })
         )
         .tutorialSpot(.tab(tab), cornerRadius: 12, tab: selection)
         .accessibilityElement(children: .ignore)

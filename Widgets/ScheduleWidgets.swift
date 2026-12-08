@@ -63,6 +63,14 @@ struct TurnMonthWidgetIntent: AppIntent {
     }
 }
 
+/// A tap on the month widget away from its days and arrows: nothing happens (only 「Hormeを開く」 opens the app).
+struct StayOnMonthWidgetIntent: AppIntent {
+    static let title: LocalizedStringResource = "月の予定にとどまる"
+    static let isDiscoverable = false
+
+    func perform() async throws -> some IntentResult { .result() }
+}
+
 /// Redrawn when an item starts or ends (so "next" moves on) and at midnight; the app asks for a redraw
 /// whenever the schedule changes.
 struct ScheduleProvider: TimelineProvider {
@@ -450,7 +458,10 @@ struct MonthWidgetView: View {
                 .buttonStyle(.plain).foregroundStyle(entry.monthOffset < 1 ? ProjectPalette.green : Color.secondary.opacity(0.3))
                 .disabled(entry.monthOffset >= 1)
                 Spacer()
-                Text("Horme").font(.system(size: 9.5)).foregroundStyle(.secondary)
+                Link(destination: ScheduleSnapshot.openURL) {
+                    Text("Hormeを開く").font(.system(size: 9.5)).foregroundStyle(.secondary)
+                        .padding(.vertical, 4).padding(.leading, 8).contentShape(Rectangle())
+                }
             }
             HStack(spacing: 0) {
                 ForEach(["月", "火", "水", "木", "金", "土", "日"], id: \.self) { name in
@@ -473,6 +484,7 @@ struct MonthWidgetView: View {
                 chosenDay(chosen, snapshot: snapshot, rows: rows)
             } else {
                 let upcoming = snapshot.upcoming(from: entry.date, days: 14)
+                Text("今後の予定").font(.system(size: 12, weight: .heavy)).foregroundStyle(ProjectPalette.green)
                 if upcoming.isEmpty {
                     Text("この先2週間、予定はありません").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
@@ -482,7 +494,13 @@ struct MonthWidgetView: View {
             }
             Spacer(minLength: 0)
         }
-        .widgetURL(ScheduleSnapshot.openURL)
+        // Taps that miss the days and arrows land here and do nothing, so only 「Hormeを開く」 opens the app.
+        .background {
+            Button(intent: StayOnMonthWidgetIntent()) {
+                Rectangle().fill(Color.clear).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
         .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
     }
 
@@ -503,7 +521,10 @@ struct MonthWidgetView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 1)
             .background {
-                if isChosen { RoundedRectangle(cornerRadius: 6).fill(ProjectPalette.green.opacity(0.14)) }
+                if isChosen {
+                    RoundedRectangle(cornerRadius: 6).fill(ProjectPalette.green.opacity(0.3))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(ProjectPalette.green, lineWidth: 1.5))
+                }
             }
             .contentShape(Rectangle())
         }
