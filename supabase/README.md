@@ -28,3 +28,11 @@ Hormeのデータを、Claudeのカスタムコネクタ（MCP）から読み書
 ### APIキーとして使う
 
 鍵をURLに入れられないクライアント（鍵を別の欄で預かるもの）では、URLを `https://<project>.supabase.co/functions/v1/horme/mcp` にして、鍵をAPIキーとして渡す（`Authorization: Bearer <鍵>` か `X-Api-Key: <鍵>`）。鍵が違うと401。
+
+### 招待コード（アプリから連携を始める）
+
+開発者版アプリの「Claudeとの連携」で招待コードを入れて「連携を始める」を押すと、`POST /functions/v1/horme/join {"code"}` がその人専用の鍵を発行し、アプリがそのまま接続する。コードは1回だけ使える。
+
+- コードを作る：8文字（紛らわしい文字を除いた英数字。表示は `ABCD-EFGH`）を作り、ハイフンを除いた大文字のSHA-256を登録する：`insert into horme_invites (code_hash, note) values (encode(sha256('ABCDEFGH'::bytea), 'hex'), '誰に渡したか');`
+- 使われたか：`select note, used_at, guest from horme_invites;`
+- 友達は同じ画面の「キーを作り直す」で鍵を替えられる（`POST …/horme/<鍵>/rotate`。古い鍵はすぐ使えなくなる）。持ち主の鍵（`HORME_KEY`）はここでは替えられない。

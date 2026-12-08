@@ -4,6 +4,9 @@
 // opens only that guest's records (horme_guest_records), so friends and the owner never see each other's.
 // The key can also come as an API key instead of in the path: POST /functions/v1/horme/mcp (or /sync) with
 // "Authorization: Bearer <key>" or "X-Api-Key: <key>", for clients that keep keys apart from the URL.
+// POST /functions/v1/horme/join {"code"} spends an invite (horme_invites) on a new guest and answers the
+// guest's key and links; POST …/horme/<key>/rotate (or /rotate with the key as an API key) gives a guest a
+// new key and retires the old one.
 // Deploy with JWT verification off (the path key replaces it).
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -56,6 +59,21 @@ async function sha256(text: string) {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+function newKey() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(20)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// What the app and a connector need for a key.
+function linksFor(key: string) {
+  const base = `${Deno.env.get("SUPABASE_URL")}/functions/v1/horme`;
+  return { key, link: `${base}/${key}`, mcp: `${base}/mcp`, connector: `${base}/${key}/mcp` };
+}
+
+// An invite code as typed: letters and digits only, upper case (so "ab3k-7q2m" and "AB3K 7Q2M" match).
+function normalizedCode(text: unknown) {
+  return typeof text === "string" ? text.toUpperCase().replace(/[^A-Z0-9]/g, "") : "";
+}
+
 // The records a key opens: the owner's, one guest's, or none.
 async function storeFor(key: string): Promise<RecordStore | null> {
   if (sameSecret(key, Deno.env.get("HORME_KEY") ?? "")) return ownerStore;
@@ -79,7 +97,21 @@ Deno.serve(async (req) => {
   const parts = new URL(req.url).pathname.split("/").filter(Boolean);
   const at = parts.indexOf("horme");
   let [key, route] = [parts[at + 1] ?? "", parts[at + 2] ?? ""];
-  const keyInHeader = key === "mcp" || key === "sync";
+
+  if (key === "join") {
+    if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
+    let body: any;
+    try { body = await req.json(); } catch { body = null; }
+    const code = normalizedCode(body?.code);
+    if (code.length < 6) return json({ error: "invite not valid" }, 404);
+    const fresh = newKey();
+    const { data, error } = await supabase.rpc("horme_redeem_invite", { p_code_hash: await sha256(code), p_key_hash: await sha256(fresh) });
+    if (error) return json({ error: "could not join" }, 500);
+    if (!data) return json({ error: "invite not valid" }, 404);
+    return json(linksFor(fresh));
+  }
+
+  const keyInHeader = key === "mcp" || key === "sync" || key === "rotate";
   if (keyInHeader) {
     route = key;
     const bearer = (req.headers.get("authorization") ?? "").match(/^Bearer\s+(\S+)$/i)?.[1];
@@ -87,6 +119,15 @@ Deno.serve(async (req) => {
   }
   const store = await storeFor(key);
   if (!store) return keyInHeader ? json({ error: "invalid api key" }, 401) : json({ error: "not found" }, 404);
+
+  if (route === "rotate") {
+    if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
+    if (store === ownerStore) return json({ error: "the owner's key is changed in the server settings" }, 403);
+    const fresh = newKey();
+    const { data, error } = await supabase.rpc("horme_rotate_guest_key", { p_old_hash: await sha256(key), p_new_hash: await sha256(fresh) });
+    if (error || !data) return json({ error: "could not change the key" }, 500);
+    return json(linksFor(fresh));
+  }
 
   if (route === "sync") {
     if (req.method !== "POST") return json({ error: "method not allowed" }, 405);

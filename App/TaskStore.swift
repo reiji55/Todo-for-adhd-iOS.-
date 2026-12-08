@@ -720,6 +720,29 @@ final class TaskStore: ObservableObject {
         } catch { bridgeError = error.localizedDescription; return false }
     }
 
+    /// Trades an invite code for a key of one's own and connects with it.
+    func joinBridge(code: String) async -> Bool {
+        guard !isDemo else { bridgeError = "デモモード中は共有や連携の設定を変えられません。設定からデモモードを終えてください。"; return false }
+        guard !loadFailed else { return false }
+        do {
+            let links = try await BridgeServer.join(code: code)
+            return await connectBridge(links.link)
+        } catch { bridgeError = error.localizedDescription; return false }
+    }
+
+    /// A new key in place of the current one; the old one stops working at once.
+    func rotateBridgeKey() async {
+        guard bridgeOn, !isDemo, let link = BridgeLink.load() else { return }
+        do {
+            let links = try await BridgeServer.rotate(link: link)
+            guard let fresh = BridgeLink.normalized(links.link), BridgeLink.save(fresh) else {
+                bridgeError = "新しいキーをこの端末に保存できませんでした。もう一度作り直してください。"; return
+            }
+            bridgeError = nil
+            objectWillChange.send()
+        } catch { bridgeError = error.localizedDescription }
+    }
+
     /// The connection was dropped without being turned off (restoring the previous save or starting over
     /// clears it) while the link is still in the Keychain: connect again. Turning it off removes the link.
     private func restoreBridgeIfNeeded() {
