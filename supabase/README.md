@@ -24,3 +24,7 @@ Hormeのデータを、Claudeのカスタムコネクタ（MCP）から読み書
 2. 鍵のSHA-256を登録する：`insert into horme_guests (key_hash, guest) values (encode(sha256('<鍵>'::bytea), 'hex'), '<名前>');`（表には鍵そのものは残らない）
 3. 友達に `https://<project>.supabase.co/functions/v1/horme/<鍵>` を渡す。アプリの「Claudeとの連携」に貼り、コネクタには末尾に `/mcp` を付けたURLを登録してもらう。
 4. やめるときは `delete from horme_guests where guest = '<名前>';`（その友達のデータも消える）。
+
+### APIキーとして使う
+
+鍵をURLに入れられないクライアント（鍵を別の欄で預かるもの）では、URLを `https://<project>.supabase.co/functions/v1/horme/mcp` にして、鍵をAPIキーとして渡す（`Authorization: Bearer <鍵>` か `X-Api-Key: <鍵>`）。鍵が違うと401。
