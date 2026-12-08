@@ -44,7 +44,7 @@ enum BridgeError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invite: return "招待コードが違うか、もう使われています。もらったコードをもう一度確かめてください。"
-        case .ownerKey: return "このキーはアプリからは作り直せません。"
+        case .ownerKey: return "このキーはアプリからは再発行できません。"
         case .status(404): return "連携先が見つかりません。URLが正しいか確認してください。"
         case .status(let code): return "連携先がエラーを返しました（\(code)）。少し待ってからもう一度試してください。"
         case .invalidLink: return "連携URLの形が違います。設定手順にある https://…/horme/… のURLを貼ってください。"
@@ -141,14 +141,14 @@ struct ClaudeBridgeSection: View {
                     if let mcp = BridgeServer.keylessMCP(for: link) { copyRow("MCPのURL（APIキー方式）", value: mcp, id: "mcp") }
                     if let key = BridgeServer.key(in: link) { copyRow("APIキー", value: key, shown: masked(key), id: "key") }
                 }
-                Button(connecting ? "作り直し中…" : "キーを作り直す", systemImage: "key") { confirmRotate = true }
+                Button(connecting ? "再発行中…" : "APIキーを再発行", systemImage: "key") { confirmRotate = true }
                     .disabled(connecting)
                 Button("連携を解除", role: .destructive) { confirmDisconnect = true }
             } else {
                 TextField("招待コード（例 AB3K-7Q2M）", text: $code)
                     .textInputAutocapitalization(.characters).autocorrectionDisabled()
                     .accessibilityIdentifier("bridgeInviteCode")
-                Button(connecting ? "接続中…" : "連携を始める") {
+                Button(connecting ? "接続中…" : "APIキーを発行して連携を始める") {
                     connecting = true
                     Task { if await store.joinBridge(code: code) { code = "" }; connecting = false }
                 }
@@ -168,18 +168,18 @@ struct ClaudeBridgeSection: View {
         } header: { Text("Claudeとの連携") }
         footer: {
             Text(store.bridgeOn
-                 ? "claude.aiには「コネクタ用URL」を、APIキーを別に入れるアプリには「MCPのURL」と「APIキー」を登録します。キーは人に渡さないでください。漏れたときは作り直すと、古いキーは使えなくなります。"
+                 ? "claude.aiには「コネクタ用URL」を、APIキーを別に入れるアプリには「MCPのURL」と「APIキー」を登録します。キーは人に渡さないでください。漏れたときは再発行すると、古いキーは使えなくなります。"
                  : "もらった招待コードを入れると、あなた専用のキーが発行されて連携が始まります。Claudeがタスク・ルーティン・ボードを読み書きできるようになり、データはSupabaseにも置かれます。")
         }
         .confirmationDialog("Claudeとの連携を解除しますか？", isPresented: $confirmDisconnect, titleVisibility: .visible) {
             Button("解除する", role: .destructive) { store.disconnectBridge() }
         } message: { Text("この端末からSupabaseへの同期を止めます。Supabaseのデータとこの端末のデータはどちらも残ります。") }
-        .confirmationDialog("キーを作り直しますか？", isPresented: $confirmRotate, titleVisibility: .visible) {
-            Button("作り直す", role: .destructive) {
+        .confirmationDialog("APIキーを再発行しますか？", isPresented: $confirmRotate, titleVisibility: .visible) {
+            Button("再発行する", role: .destructive) {
                 connecting = true
                 Task { await store.rotateBridgeKey(); connecting = false }
             }
-        } message: { Text("今のキーはすぐ使えなくなります。Claudeやほかのアプリに登録したURLとキーも、新しいものに入れ替えてください。") }
+        } message: { Text("今のAPIキーはすぐ使えなくなります。Claudeやほかのアプリに登録したURLとキーも、新しいものに入れ替えてください。") }
     }
 
     private func copyRow(_ title: String, value: String, shown: String? = nil, id: String) -> some View {

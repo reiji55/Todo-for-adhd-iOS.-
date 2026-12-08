@@ -736,7 +736,7 @@ final class TaskStore: ObservableObject {
         do {
             let links = try await BridgeServer.rotate(link: link)
             guard let fresh = BridgeLink.normalized(links.link), BridgeLink.save(fresh) else {
-                bridgeError = "新しいキーをこの端末に保存できませんでした。もう一度作り直してください。"; return
+                bridgeError = "新しいキーをこの端末に保存できませんでした。もう一度再発行してください。"; return
             }
             bridgeError = nil
             objectWillChange.send()
