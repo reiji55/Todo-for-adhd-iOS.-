@@ -249,12 +249,7 @@ struct AllTasksView: View {
         }
         // Without a project first, then projects with a deadline, nearest first, then the rest as they come.
         let doneByName = Dictionary(grouping: done) { $0.project.trimmingCharacters(in: .whitespacesAndNewlines) }
-        var openFolds = Self.folds(rest)
-        // A project whose tasks are all finished still has its fold, for what is finished in it.
-        for name in Self.folds(done).map(\.name) where !openFolds.contains(where: { $0.name == name }) {
-            openFolds.append((name, []))
-        }
-        let folds = openFolds.enumerated()
+        let folds = Self.folds(rest, finished: done).enumerated()
             .sorted { (projectDue($0.element.name), $0.offset) < (projectDue($1.element.name), $1.offset) }.map(\.element)
         ForEach(folds, id: \.name) { fold in
             let unfolded = !search.isEmpty || isOpen(fold.name)
@@ -359,6 +354,16 @@ struct AllTasksView: View {
             byName[name, default: []].append(task)
         }
         return (order.filter(\.isEmpty) + order.filter { !$0.isEmpty }).map { ($0, chainOrdered(byName[$0] ?? [])) }
+    }
+
+    /// The folds of the open tasks, and after them an empty one for each project whose tasks are all finished,
+    /// so what is finished in it still has a place.
+    static func folds(_ tasks: [TaskItem], finished: [TaskItem]) -> [(name: String, tasks: [TaskItem])] {
+        var result = folds(tasks)
+        for name in folds(finished).map(\.name) where !result.contains(where: { $0.name == name }) {
+            result.append((name, []))
+        }
+        return result
     }
 
     /// The same tasks with those of a つながり next to each other, in its order: a task added as the next of
