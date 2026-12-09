@@ -189,8 +189,10 @@ struct MonthDayList: View {
     @AppStorage("horme.dayPanelTimetable") private var asTimetable = false
 
     var body: some View {
-        // Held time (sleep, work) stays off the calendar.
-        let items = Agenda.items(on: day, tasks: store.notebook.tasks, routines: store.notebook.routines).filter { !$0.isBlock }
+        let all = Agenda.items(on: day, tasks: store.notebook.tasks, routines: store.notebook.routines)
+        // Held time (sleep, work) stays off the calendar's list; the timetable lays it out as bands, as on 今日.
+        let items = all.filter { !$0.isBlock }
+        let held = all.filter { $0.isBlock && $0.slot != nil }
         let isToday = Calendar.current.isDate(day, inSameDayAs: now)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
@@ -206,15 +208,30 @@ struct MonthDayList: View {
                 }
                 .pickerStyle(.segmented).frame(width: 96)
             }
-            if items.isEmpty {
+            if items.isEmpty && (!asTimetable || held.isEmpty) {
                 Text("予定はありません").font(.subheadline).foregroundStyle(.secondary).padding(.vertical, 4)
             }
             if asTimetable {
+                // The 今日 tab's timetable, the same layout: held time as bands, and today the free time between
+                // things, with a suggestion in it when 空き時間に候補 is on.
                 let timed = items.filter { $0.slot != nil }
-                if !timed.isEmpty {
-                    TimedSchedule(items: timed, held: [], now: now, showsNow: isToday, onOpen: onOpen)
+                let untimed = items.filter { $0.slot == nil }
+                if isToday {
+                    HStack {
+                        Spacer()
+                        GapSuggestionToggle()
+                    }
                 }
-                ForEach(items.filter { $0.slot == nil }) { item in AgendaRow(item: item, onOpen: onOpen) }
+                if !timed.isEmpty || !held.isEmpty {
+                    TimedSchedule(items: timed, held: held, now: now, showsNow: isToday, onOpen: onOpen,
+                                  suggestions: isToday ? TodayView.gapSuggestions(store.notebook, now: now) : nil, allHeld: true)
+                        .padding(.bottom, 6)
+                }
+                if !untimed.isEmpty {
+                    Text("時間を決めていない").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .padding(.top, timed.isEmpty && held.isEmpty ? 0 : 8)
+                    ForEach(untimed) { item in UntimedAgendaRow(item: item, onOpen: onOpen) }
+                }
             } else {
                 ForEach(items) { item in
                     AgendaRow(item: item, onOpen: onOpen)

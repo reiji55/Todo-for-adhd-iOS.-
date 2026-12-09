@@ -472,6 +472,8 @@ struct ProjectPage: View {
     @State private var animated = false
     @State private var pastHero = false
     @State private var addingStep = false
+    @State private var showDone = false
+    @State private var confirmClearDone = false
 
     struct MilestoneRoute: Identifiable {
         let milestone: Milestone
@@ -547,6 +549,7 @@ struct ProjectPage: View {
                         header(entry, color: color).id("content").revealOnScroll()
                         way(entry, color: color).revealOnScroll()
                         tasks(entry).revealOnScroll()
+                        doneTasks(entry)
                         cards(entry).revealOnScroll()
                         routines(entry).revealOnScroll()
                         if let origin = entry.project?.origin, !origin.isEmpty { originNote(origin).revealOnScroll() }
@@ -872,6 +875,51 @@ struct ProjectPage: View {
             }
             if open.count > 6 {
                 Text("ほか\(open.count - 6)件は「すべて」に").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+            }
+        }
+    }
+
+    /// What is finished in the project, newest first, folded under its count: to look back on, open (and delete
+    /// one there), or clear away together.
+    @ViewBuilder private func doneTasks(_ entry: ProjectBook.Entry) -> some View {
+        let done = ProjectBook.tasks(entry.key, in: store.notebook)
+            .filter { $0.isComplete && !store.recentlyDone.contains(AgendaItem(task: $0).id) }
+            .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+        if !done.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Button { withAnimation(.snappy) { showDone.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle").foregroundStyle(Palette.accent)
+                        Text("済んだタスク \(done.count)件").font(.headline)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(showDone ? 180 : 0))
+                    }
+                    .padding(.horizontal, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showDone ? "展開中" : "折りたたみ")
+                .accessibilityIdentifier("projectDoneTasks")
+                if showDone {
+                    ForEach(done) { task in
+                        if store.hasChildren(task.id) {
+                            FinishedFamilyCard(parent: task, onOpen: onEdit)
+                        } else {
+                            AgendaRow(item: AgendaItem(task: task), style: .raised, showsDay: true, onOpen: { _ in onEdit(task) })
+                        }
+                    }
+                    Button { confirmClearDone = true } label: {
+                        Label("済んだタスクをまとめて削除", systemImage: "trash")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("clearProjectDoneTasks")
+                    .confirmationDialog("済んだタスク\(done.count)件を削除しますか？", isPresented: $confirmClearDone, titleVisibility: .visible) {
+                        Button("\(done.count)件を削除", role: .destructive) { store.deleteCompleted(done.map(\.id)) }
+                    } message: { Text("このプロジェクトの済んだタスクだけが消えます。子タスクも一緒に消えます。すぐなら「取り消す」で戻せます。") }
+                }
             }
         }
     }

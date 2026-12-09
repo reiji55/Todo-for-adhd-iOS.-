@@ -48,8 +48,12 @@ struct OptionalDateRow: View {
             DatePicker(title, selection: Binding(
                 get: { date ?? Date() },
                 set: { picked in
+                    // Turning the month (the arrows, or the month and year dials under the title) moves the
+                    // date as well; only a day tapped in the month on show closes the calendar.
+                    let calendar = Calendar.current
+                    let sameMonth = date.map { calendar.isDate($0, equalTo: picked, toGranularity: .month) } ?? true
                     date = picked
-                    withAnimation(.snappy) { open = false }
+                    if sameMonth { withAnimation(.snappy) { open = false } }
                 }
             ), displayedComponents: .date)
             .datePickerStyle(.graphical)
@@ -66,8 +70,9 @@ struct OptionalDateRow: View {
     }
 }
 
-/// A start time and length picked on dials. The hour dial begins at 未定 (or 終日 for an event);
-/// turning it to an hour sets the time, and the minute and length dials wake up.
+/// A start and an end time picked on dials, with buttons under them for the usual lengths. The start hour
+/// dial begins at 未定 (or 終日 for an event); turning it to an hour sets the time and wakes the rest. An end
+/// at or before the start is on the next day.
 @MainActor
 struct TimeDialRow: View {
     @Binding var slot: TimeSlot?
@@ -78,6 +83,8 @@ struct TimeDialRow: View {
     /// 未定 first, then the day from six in the morning round to five the next, so the usual hours are near.
     private static let hours = [-1] + Array(6...23) + Array(0...5)
     private static let minutes = Array(stride(from: 0, to: 60, by: 5))
+    /// The lengths a button sets, in hours.
+    static let quickHours = [1, 2, 4, 8]
 
     var body: some View {
         HStack(spacing: 8) {
@@ -88,7 +95,7 @@ struct TimeDialRow: View {
                 HStack {
                     Text("時間").foregroundStyle(Color.primary)
                     Spacer()
-                    Text(slot.map { "\($0.label)（\(ClockMinutes.label($0.duration))）" } ?? placeholder)
+                    Text(slot.map { "\(Self.span($0))（\(ClockMinutes.label($0.duration))）" } ?? placeholder)
                         .monospacedDigit()
                         .fontWeight(slot == nil ? .regular : .semibold)
                         .foregroundStyle(slot == nil ? Color.secondary : Palette.accent)
@@ -96,7 +103,7 @@ struct TimeDialRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
-            .accessibilityValue(slot?.label ?? placeholder)
+            .accessibilityValue(slot.map(Self.span) ?? placeholder)
             if slot != nil {
                 Button {
                     withAnimation(.snappy) { slot = nil }
@@ -107,51 +114,118 @@ struct TimeDialRow: View {
                 .accessibilityLabel("時間を\(placeholder)に戻す")
             }
         }
-        if open { dials }
+        if open {
+            VStack(spacing: 6) {
+                dials
+                lengths
+            }
+            .padding(.bottom, 4)
+        }
+    }
+
+    /// "9:00〜10:30", "23:00〜翌1:00".
+    static func span(_ slot: TimeSlot) -> String {
+        let end = slot.end
+        return "\(TimeSlot.clock(slot.start))〜\(end >= 24 * 60 ? "翌" : "")\(TimeSlot.clock(end % (24 * 60)))"
     }
 
     private var dials: some View {
         let current = slot
-        return HStack(spacing: 0) {
-            Picker("時", selection: Binding(
-                get: { current.map { $0.start / 60 } ?? -1 },
-                set: { hour in
-                    guard hour >= 0 else { slot = nil; return }
-                    slot = TimeSlot(start: hour * 60 + (current?.start ?? 0) % 60, duration: current?.duration ?? 60)
-                }
-            )) {
-                ForEach(Self.hours, id: \.self) { hour in
-                    Text(hour < 0 ? placeholder : "\(hour)時").tag(hour)
-                }
+        return VStack(spacing: 2) {
+            HStack(spacing: 0) {
+                Text("開始").frame(maxWidth: .infinity)
+                Text("終了").frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity).clipped()
-            Picker("分", selection: Binding(
-                get: { (current?.start ?? 0) % 60 / 5 * 5 },
-                set: { minute in
-                    guard let current else { return }
-                    slot = TimeSlot(start: current.start / 60 * 60 + minute, duration: current.duration)
+            .font(.caption.weight(.bold)).foregroundStyle(.secondary)
+            HStack(spacing: 0) {
+                Picker("開始の時", selection: Binding(
+                    get: { current.map { $0.start / 60 } ?? -1 },
+                    set: { hour in
+                        guard hour >= 0 else { slot = nil; return }
+                        // The length stays, so the end moves with the start.
+                        slot = TimeSlot(start: hour * 60 + (current?.start ?? 0) % 60, duration: current?.duration ?? 60)
+                    }
+                )) {
+                    ForEach(Self.hours, id: \.self) { hour in
+                        Text(hour < 0 ? placeholder : "\(hour)時").tag(hour)
+                    }
                 }
-            )) {
-                ForEach(Self.minutes, id: \.self) { Text(String(format: "%02d分", $0)).tag($0) }
+                .frame(maxWidth: .infinity).clipped()
+                Picker("開始の分", selection: Binding(
+                    get: { (current?.start ?? 0) % 60 / 5 * 5 },
+                    set: { minute in
+                        guard let current else { return }
+                        slot = TimeSlot(start: current.start / 60 * 60 + minute, duration: current.duration)
+                    }
+                )) {
+                    ForEach(Self.minutes, id: \.self) { Text(String(format: "%02d分", $0)).tag($0) }
+                }
+                .frame(maxWidth: .infinity).clipped()
+                .disabled(current == nil).opacity(current == nil ? 0.35 : 1)
+                Text("〜").font(.headline).foregroundStyle(.secondary).frame(width: 18)
+                Picker("終了の時", selection: Binding(
+                    get: { current.map { $0.end / 60 } ?? 0 },
+                    set: { hour in
+                        guard let current else { return }
+                        setEnd(hour * 60 + current.end % 60, from: current)
+                    }
+                )) {
+                    // From the start's hour round to the same hour the next day.
+                    let first = (current?.start ?? 0) / 60
+                    ForEach(first...(first + 24), id: \.self) { hour in
+                        Text(hour >= 24 ? "翌\(hour - 24)時" : "\(hour)時").tag(hour)
+                    }
+                }
+                .frame(maxWidth: .infinity).clipped()
+                .disabled(current == nil).opacity(current == nil ? 0.35 : 1)
+                Picker("終了の分", selection: Binding(
+                    get: { (current?.end ?? 0) % 60 / 5 * 5 },
+                    set: { minute in
+                        guard let current else { return }
+                        setEnd(current.end / 60 * 60 + minute, from: current)
+                    }
+                )) {
+                    ForEach(Self.minutes, id: \.self) { Text(String(format: "%02d分", $0)).tag($0) }
+                }
+                .frame(maxWidth: .infinity).clipped()
+                .disabled(current == nil).opacity(current == nil ? 0.35 : 1)
             }
-            .frame(maxWidth: .infinity).clipped()
-            .disabled(current == nil).opacity(current == nil ? 0.35 : 1)
-            Picker("長さ", selection: Binding(
-                get: { current?.duration ?? 60 },
-                set: { duration in
-                    guard let current else { return }
-                    slot = TimeSlot(start: current.start, duration: duration)
-                }
-            )) {
-                ForEach(Array(Set(ClockMinutes.durations + [current?.duration ?? 60])).sorted(), id: \.self) {
-                    Text(ClockMinutes.label($0)).tag($0)
-                }
-            }
-            .frame(maxWidth: .infinity).clipped()
-            .disabled(current == nil).opacity(current == nil ? 0.35 : 1)
+            .pickerStyle(.wheel)
+            .frame(height: 150)
         }
-        .pickerStyle(.wheel)
-        .frame(height: 150)
+    }
+
+    /// 1・2・4・8時間: a tap sets the length (and, with no time yet, starts at the next full hour).
+    private var lengths: some View {
+        HStack(spacing: 8) {
+            ForEach(Self.quickHours, id: \.self) { hours in
+                let on = slot?.duration == hours * 60
+                Button {
+                    let start = slot?.start ?? Self.nextHour()
+                    withAnimation(.snappy) { slot = TimeSlot(start: start, duration: hours * 60) }
+                } label: {
+                    Text("\(hours)時間").font(.subheadline.weight(.bold)).monospacedDigit()
+                        .foregroundStyle(on ? Color.white : Palette.accent)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background(Capsule().fill(on ? Palette.accent : Palette.accent.opacity(0.12)))
+                }
+                .buttonStyle(.borderless)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("quickLength-\(hours)")
+            }
+        }
+    }
+
+    /// An end on the dials: before or at the start means the next day; at most a whole day long.
+    private func setEnd(_ end: Int, from current: TimeSlot) {
+        var length = end - current.start
+        if length <= 0 { length += 24 * 60 }
+        slot = TimeSlot(start: current.start, duration: min(length, 24 * 60))
+    }
+
+    private static func nextHour(now: Date = Date()) -> Int {
+        let hour = Calendar.current.component(.hour, from: now)
+        return min(hour + 1, 23) * 60
     }
 }
 

@@ -717,7 +717,7 @@ struct TimelinePanel: View {
 
 /// The untimed control stays on the same axis as the timed controls, outside its dotted card.
 @MainActor
-private struct UntimedAgendaRow: View {
+struct UntimedAgendaRow: View {
     @ScaledMetric(relativeTo: .subheadline) private var timeWidth: CGFloat = 52
     let item: AgendaItem
     let onOpen: (AgendaItem) -> Void

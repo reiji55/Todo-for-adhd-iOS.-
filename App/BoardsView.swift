@@ -104,6 +104,11 @@ struct AllTasksView: View {
         let done = matches.filter { $0.isComplete && !open.contains($0) }
             .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
         let openCount = open.filter { !$0.isComplete }.count
+        // By project, a finished task stays in its project's fold (to look back on there); the list at the bottom
+        // is for those without a project.
+        let byProjects = order != Order.deadline.rawValue && !(order == Order.matrix.rawValue && orders.contains(.matrix))
+        let projectDone = byProjects ? done.filter { !$0.project.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } : []
+        let looseDone = byProjects ? done.filter { $0.project.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } : done
         Text(store.isDemo ? "未完了 \(openCount)件。予定日や調子にかかわらず、すべてここにあります。横にスワイプすると削除できます。" : "未完了 \(openCount)件")
             .font(.caption).foregroundStyle(.secondary)
         HStack(spacing: 6) {
@@ -119,7 +124,7 @@ struct AllTasksView: View {
                 .accessibilityIdentifier("allOrder-\(choice == .project ? "project" : choice == .deadline ? "deadline" : "matrix")")
             }
         }
-        if open.isEmpty {
+        if open.isEmpty && projectDone.isEmpty {
             ContentUnavailableView(search.isEmpty ? "タスクはありません" : "見つかりませんでした", systemImage: "checklist",
                                    description: Text(search.isEmpty ? "右下の＋から、タイトルだけで登録できます。" : "別の言葉で検索してみてください。"))
         } else if order == Order.matrix.rawValue && orders.contains(.matrix) {
@@ -127,10 +132,12 @@ struct AllTasksView: View {
         } else if order == Order.deadline.rawValue {
             byDeadline(open)
         } else {
-            byProject(open)
+            byProject(open, done: projectDone)
         }
-        Toggle("完了したタスクを表示（\(done.count)件）", isOn: $showDone).font(.subheadline).padding(.vertical)
+        Toggle(byProjects ? "完了したタスク（プロジェクトなし）を表示（\(looseDone.count)件）" : "完了したタスクを表示（\(done.count)件）",
+               isOn: $showDone).font(.subheadline).padding(.vertical)
         if showDone {
+            let done = looseDone
             ForEach(done) { task in
                 if store.hasChildren(task.id) {
                     FinishedFamilyCard(parent: task) { onOpen(AgendaItem(task: $0)) }
@@ -158,7 +165,7 @@ struct AllTasksView: View {
     /// 締切・★ on top, in its own box: what has a deadline of its own (nearest first), then ★ without one, gathered
     /// from the projects. Below a dividing line, every task by project, those without one first; the ones also in
     /// the box carry its mark, so it is clear they were picked out from here.
-    @ViewBuilder private func byProject(_ open: [TaskItem]) -> some View {
+    @ViewBuilder private func byProject(_ open: [TaskItem], done: [TaskItem] = []) -> some View {
         let book = store.notebook
         let now = Date()
         let calendar = Calendar.current
@@ -241,11 +248,18 @@ struct AllTasksView: View {
             .accessibilityAddTraits(.isHeader)
         }
         // Without a project first, then projects with a deadline, nearest first, then the rest as they come.
-        let folds = Self.folds(rest).enumerated()
+        let doneByName = Dictionary(grouping: done) { $0.project.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var openFolds = Self.folds(rest)
+        // A project whose tasks are all finished still has its fold, for what is finished in it.
+        for name in Self.folds(done).map(\.name) where !openFolds.contains(where: { $0.name == name }) {
+            openFolds.append((name, []))
+        }
+        let folds = openFolds.enumerated()
             .sorted { (projectDue($0.element.name), $0.offset) < (projectDue($1.element.name), $1.offset) }.map(\.element)
         ForEach(folds, id: \.name) { fold in
             let unfolded = !search.isEmpty || isOpen(fold.name)
-            foldHeader(fold.name, tasks: fold.tasks, open: unfolded)
+            let finished = doneByName[fold.name] ?? []
+            foldHeader(fold.name, tasks: fold.tasks, doneCount: finished.count, open: unfolded)
             if unfolded {
                 ForEach(fold.tasks) { task in
                     row(task, raised: listedDay(task).map(calendar.isDateInToday) == true, showsDay: true)
@@ -262,7 +276,24 @@ struct AllTasksView: View {
                         }
                         .padding(.leading, 14)
                 }
+                if !finished.isEmpty { finishedInFold(finished) }
             }
+        }
+    }
+
+    /// A project's finished tasks at the foot of its fold, newest first, under a small heading.
+    @ViewBuilder private func finishedInFold(_ finished: [TaskItem]) -> some View {
+        Text("済み \(finished.count)件").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+            .padding(.leading, 20).padding(.top, 2)
+        ForEach(finished) { task in
+            Group {
+                if store.hasChildren(task.id) {
+                    FinishedFamilyCard(parent: task) { onOpen(AgendaItem(task: $0)) }
+                } else {
+                    AgendaRow(item: AgendaItem(task: task), onOpen: onOpen)
+                }
+            }
+            .padding(.leading, 14)
         }
     }
 
@@ -369,7 +400,7 @@ struct AllTasksView: View {
     /// A project's fold: its name and count, and while folded, the next of its tasks.
     /// A project's fold: its name and count, its deadline when it has one (with the flag that goes to it on the
     /// board), and while folded, the next of its tasks.
-    private func foldHeader(_ name: String, tasks: [TaskItem], open: Bool) -> some View {
+    private func foldHeader(_ name: String, tasks: [TaskItem], doneCount: Int = 0, open: Bool) -> some View {
         let color = name.isEmpty ? nil : ProjectColor.color(for: store.colorName(forProject: name))
         let project = name.isEmpty ? nil : ProjectBook.project(named: name, in: store.notebook)
         return HStack(spacing: 6) {
@@ -382,7 +413,8 @@ struct AllTasksView: View {
                     HStack(spacing: 8) {
                         Circle().fill(color ?? Color.secondary.opacity(0.5)).frame(width: 9, height: 9)
                         Text(name.isEmpty ? "プロジェクトなし" : name).font(.subheadline.weight(.bold)).lineLimit(1)
-                        Text("\(tasks.count)件").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        Text(doneCount > 0 ? "\(tasks.count)件・済み\(doneCount)" : "\(tasks.count)件")
+                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                         Spacer(minLength: 0)
                         Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
