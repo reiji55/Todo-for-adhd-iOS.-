@@ -323,22 +323,12 @@ struct WeekShelfView: View {
                          onSelect: { select(day) },
                          onFocus: { band, item in focusOn(day: day, band: band, item: item) },
                          onCarry: { item, location in carried(item, from: day, to: location) },
-                         onDrop: dropped)
+                         onDrop: dropped, onOpenTask: { onOpen(AgendaItem(task: $0)) })
                 .overlay {
                     if isChosen {
                         RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.7), lineWidth: 3.5)
                             .padding(.leading, gutter + 2).allowsHitTesting(false)
                             .transition(.opacity)
-                    }
-                }
-                // 期間タスク in their stretch today: one tag on today's row, under the shelves above it.
-                .overlay(alignment: .topLeading) {
-                    if calendar.isDate(day, inSameDayAs: now) {
-                        let stretch = store.notebook.periodTasks(followingToday: now)
-                        if !stretch.isEmpty {
-                            PeriodTag(tasks: stretch, now: now) { onOpen(AgendaItem(task: $0)) }
-                                .padding(.leading, gutter + 8).offset(y: -10)
-                        }
                     }
                 }
                 .background {
@@ -630,6 +620,7 @@ private struct ShelfRow: View {
     let onFocus: (WeekShelfView.Band, AgendaItem?) -> Void
     let onCarry: (AgendaItem, CGPoint) -> Void
     let onDrop: () -> Void
+    let onOpenTask: (TaskItem) -> Void
 
     var body: some View {
         let calendar = Calendar.current
@@ -662,8 +653,10 @@ private struct ShelfRow: View {
             .accessibilityLabel("\(calendar.component(.day, from: day))日 \(items.filter { !$0.isBlock }.count)件")
             .accessibilityHint("この日を選びます。下の時間割もこの日から")
             .accessibilityAddTraits(calendar.isDate(day, inSameDayAs: selected) ? .isSelected : [])
+            // 期間タスク going along with today: a small box at the top of today's first shelf.
+            let stretch = today ? store.notebook.periodTasks(followingToday: now) : []
             ForEach(WeekShelfView.Band.allCases, id: \.rawValue) { band in
-                ShelfCell(day: day, band: band,
+                ShelfCell(day: day, band: band, periods: band == .morning ? stretch : [], now: now, onOpenPeriod: onOpenTask,
                           items: items.filter { !$0.isBlock && WeekShelfView.Band.of($0) == band },
                           heldSpans: Self.spans(of: held, in: band.range),
                           isTarget: targetBand == band, carrying: carrying,
@@ -700,6 +693,10 @@ private struct ShelfRow: View {
 private struct ShelfCell: View {
     let day: Date
     let band: WeekShelfView.Band
+    /// 期間タスク going along with today, boxed above the chips (today's first shelf only).
+    let periods: [TaskItem]
+    let now: Date
+    let onOpenPeriod: (TaskItem) -> Void
     let items: [AgendaItem]
     /// Where the shelf's time is held for sleep or work, hatched under its chips at that place in the band
     /// and named at its lower left when there is room (not when "+N" needs that corner).
@@ -715,6 +712,7 @@ private struct ShelfCell: View {
     var body: some View {
         let crowded = items.count > 2
         VStack(alignment: .leading, spacing: 3) {
+            if !periods.isEmpty { PeriodTag(tasks: periods, now: now, onOpen: onOpenPeriod) }
             ForEach(items.prefix(2)) { item in
                 ShelfChip(item: item)
                     .opacity(carrying == item.id ? 0.25 : 1)
@@ -1116,7 +1114,7 @@ private struct SheetBlock: View {
     }
 }
 
-/// 期間タスク whose stretch holds today, as one small tag on today's row; a tap lists them.
+/// 期間タスク going along with today in the week: one framed line in today's first shelf, a tap for all of them.
 @MainActor
 struct PeriodTag: View {
     let tasks: [TaskItem]
@@ -1125,15 +1123,26 @@ struct PeriodTag: View {
     @State private var open = false
 
     var body: some View {
+        // A small frame: "期間 N件" on its top edge, and inside it the first of them (the nearest deadline).
         Button { open = true } label: {
-            Text("期間 \(tasks.count)件")
-                .font(.system(size: 10, weight: .heavy)).foregroundStyle(Palette.accent)
-                .padding(.horizontal, 7).padding(.vertical, 2)
-                .background(Capsule().fill(Color(uiColor: .secondarySystemGroupedBackground)))
-                .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.5), lineWidth: 1.2))
+            Text(tasks.first?.title ?? "")
+                .font(.system(size: 10, weight: .bold)).lineLimit(1).foregroundStyle(Color.primary)
+                .padding(.horizontal, 4).padding(.top, 5).padding(.bottom, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color(uiColor: .secondarySystemGroupedBackground)))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.accent, lineWidth: 1.2))
+                .overlay(alignment: .topLeading) {
+                    Text("期間 \(tasks.count)件")
+                        .font(.system(size: 7.5, weight: .heavy)).foregroundStyle(Palette.accent)
+                        .padding(.horizontal, 3)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground))
+                        .offset(x: 4, y: -5)
+                }
+                .padding(.top, 4)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("期間タスク \(tasks.count)件")
+        .accessibilityLabel("期間タスク \(tasks.count)件：\(tasks.first?.title ?? "")")
         .accessibilityHint("今日が期間に入っているタスクを見ます")
         .accessibilityIdentifier("periodTag")
         .popover(isPresented: $open) {
