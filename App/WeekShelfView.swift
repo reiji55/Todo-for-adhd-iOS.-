@@ -437,7 +437,7 @@ struct WeekShelfView: View {
 
     /// The sheet opens on the day, scrolled to the thing tapped (or to the time of day), and points it out.
     private func focusOn(day: Date, band: Band, item: AgendaItem?) {
-        let items = Agenda.calendarItems(on: day, now: now, book: store.notebook, withOpenPeriods: false)
+        let items = Agenda.calendarItems(on: day, now: Date(), book: store.notebook, withOpenPeriods: false)
         let first = items.filter { !$0.isBlock && Band.of($0) == band }.compactMap(\.slot).map(\.start).min()
         // A thing without a time is in the row at the top of the sheet; the hours open as usual.
         let minute: Int? = item != nil ? item?.slot?.start : (first ?? band.usualStart)
