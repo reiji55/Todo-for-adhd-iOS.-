@@ -60,3 +60,40 @@ public extension Notebook {
         .sorted { ($0.deadline ?? .distantFuture, $0.createdAt) < ($1.deadline ?? .distantFuture, $1.createdAt) }
     }
 }
+
+public extension Notebook {
+    /// 期間タスク the calendars carry on today: open ones whose stretch has begun (or already ended), until done.
+    func periodTasks(followingToday today: Date, calendar: Calendar = .current) -> [TaskItem] {
+        let day = calendar.startOfDay(for: today)
+        return tasks.filter { task in
+            guard !task.isComplete, !task.isEvent, task.parentID == nil, task.plannedAt == nil, let period = task.period else { return false }
+            return calendar.startOfDay(for: period.start) <= day
+        }
+        .sorted { ($0.deadline ?? .distantFuture, $0.createdAt) < ($1.deadline ?? .distantFuture, $1.createdAt) }
+    }
+
+    /// 期間タスク finished on the day: once done, one stays on the day it was finished.
+    func periodTasks(doneOn day: Date, calendar: Calendar = .current) -> [TaskItem] {
+        tasks.filter { task in
+            guard task.isComplete, !task.isEvent, task.parentID == nil, task.plannedAt == nil, task.period != nil,
+                  let done = task.completedAt else { return false }
+            return calendar.isDate(done, inSameDayAs: day)
+        }
+    }
+}
+
+public extension Agenda {
+    /// A day in the week and month calendars: its things, plus 期間タスク — open ones on today (when
+    /// `withOpenPeriods`), finished ones on the day they were finished.
+    static func calendarItems(on day: Date, now: Date, book: Notebook, withOpenPeriods: Bool = true,
+                              calendar: Calendar = .current) -> [AgendaItem] {
+        var result = Self.items(on: day, tasks: book.tasks, routines: book.routines, calendar: calendar)
+        var periods = book.periodTasks(doneOn: day, calendar: calendar)
+        if withOpenPeriods && calendar.isDate(day, inSameDayAs: now) {
+            periods = book.periodTasks(followingToday: now, calendar: calendar) + periods
+        }
+        let shown = Set(result.map(\.id))
+        result += periods.map(AgendaItem.init(task:)).filter { !shown.contains($0.id) }
+        return result.sorted(by: Self.order)
+    }
+}

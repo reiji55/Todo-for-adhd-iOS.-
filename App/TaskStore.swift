@@ -23,6 +23,7 @@ final class TaskStore: ObservableObject {
         // Data from an older version (or another device not yet updated) may still hold steps or a running
         // task timer; they become child tasks as soon as they arrive.
         didSet {
+            if oldValue.projects != notebook.projects { ProjectColor.hues = ProjectColor.hues(in: notebook) }
             if notebook.needsStepConversion { scheduleStepConversion() }
             ScheduleSnapshotWriter.schedule()
             // A task may be removed, completed or split before its external start reaches Today.

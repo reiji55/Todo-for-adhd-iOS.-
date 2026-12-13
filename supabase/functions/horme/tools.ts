@@ -298,7 +298,7 @@ export const tools: Tool[] = [
       "kind=\"event\" はその日にある予定（買い物、人に会う）で、必須や締切はなく、やり残しにもならない。くり返すものは add_routine でルーティンにする。" +
       "parent にタスクの id を渡すと、そのタスクの子タスクとして足す（子タスクの date を省くと日付なし。ただし最初の子タスクは親の日付と時間を引き継ぎ、親は締切と必須だけを持つ形になる）。" +
       "after にタスクの id を渡すと、そのタスクの次（つながり）として足す。前のタスクが済むまで候補に出ない。before で、そのタスクの前に足す（それより先に必要なこと）。date を省くと日付なし。" +
-      "「12月中に」のように期間のあるものは期間タスクにする：period_from に始まりの日、deadline に終わりの日（その日が締切）。期間が始まるまでは候補に出ない。日付（date）は決めなければ省く。" +
+      "「12月中に」のように期間のあるものは期間タスクにする：period_from に始まりの日、deadline に終わりの日（その日が締切）。期間が始まるまでは候補に出ない。期間タスクは予定日を持たない（date は無視）。日付（date）は決めなければ省く。" +
       "event にイベントの id を渡すと、そのイベントの関連タスク（旅行の準備など）として足す。締切は省くとイベントの日、date を省くと日付なし。",
     inputSchema: {
       type: "object",
@@ -387,7 +387,8 @@ export const tools: Tool[] = [
         }
         if (list) values.listID = list.id;
         if (!isEvent && !parent && input.deadline && input.deadline !== "anytime") values.deadline = dayToISO(input.deadline);
-        if (input.period_from) values.periodStart = dayToISO(input.period_from);
+        // A 期間タスク has no planned day: the stretch says when.
+        if (input.period_from) { values.periodStart = dayToISO(input.period_from); delete values.plannedAt; }
         if (forEvent) {
           values.eventID = forEvent.id;
           if (!values.deadline && forEvent.plannedAt) values.deadline = forEvent.plannedAt;
@@ -412,7 +413,7 @@ export const tools: Tool[] = [
     title: "タスクを直す",
     description:
       "タスクやイベントの名前・日付・時間帯・プロジェクト・必須・締切・期間・メモ・引き継ぎ・種類を書き換える。渡した欄だけ変わる。" +
-      "期間タスクにするには period_from（始まり）と deadline（終わり）、期間をやめるには period_from を空文字に（締切は残る）。" +
+      "期間タスクにするには period_from（始まり）と deadline（終わり）（予定日は外れる）、期間をやめるには period_from を空文字に（締切は残る）。" +
       'date="anytime" で日付と時間を外す。引き継ぎ（handoff）は対応したら memo に何をしたか書いてから空にする。',
     inputSchema: {
       type: "object",
@@ -459,6 +460,8 @@ export const tools: Tool[] = [
           if (!end || end === "anytime" || args.period_from === "anytime") throw new Error("期間タスクには終わりの日（deadline）が必要です。");
           if (args.period_from > end) throw new Error("period_from は deadline より前の日にしてください。");
           values.periodStart = dayToISO(args.period_from);
+          // With a stretch, the planned day goes.
+          Object.assign(values, { plannedAt: null, scheduledTime: "" });
         } else {
           values.periodStart = null;
         }

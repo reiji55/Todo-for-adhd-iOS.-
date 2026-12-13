@@ -226,7 +226,7 @@ struct ScheduleRow: View {
     var font: Font = .system(size: 12, weight: .semibold)
 
     var body: some View {
-        let color = ProjectPalette.color(item.color)
+        let color = ProjectPalette.color(item.color, hue: item.hue)
         HStack(spacing: 5) {
             if let lead {
                 Text(lead).font(.system(size: 10)).foregroundStyle(.secondary).frame(width: 28, alignment: .leading)
@@ -287,7 +287,7 @@ private struct Dots: View {
     var body: some View {
         HStack(spacing: 1.5) {
             ForEach(Array(items.prefix(3).enumerated()), id: \.offset) { _, item in
-                Circle().fill(ProjectPalette.color(item.color)).frame(width: size, height: size)
+                Circle().fill(ProjectPalette.color(item.color, hue: item.hue)).frame(width: size, height: size)
             }
         }
         .frame(height: size)
@@ -399,7 +399,7 @@ struct WeekStripWidgetView: View {
                     Text("\(dayLabel(next.day, now: entry.date)) \(next.item.timeLabel)")
                         .font(.system(size: 10).monospacedDigit()).foregroundStyle(.secondary)
                     Text(next.item.title).font(.system(size: 14, weight: .heavy)).lineLimit(1)
-                        .foregroundStyle(next.item.isEvent ? ProjectPalette.color(next.item.color) : Color.primary)
+                        .foregroundStyle(next.item.isEvent ? ProjectPalette.color(next.item.color, hue: next.item.hue) : Color.primary)
                     Spacer(minLength: 0)
                     if let left = minutesLeft(until: next) {
                         Text(left).font(.system(size: 10)).foregroundStyle(.secondary)

@@ -16,12 +16,29 @@ enum ProjectColor {
         return Int(hash % UInt32(Self.light.count))
     }
 
+    /// Colors picked for projects, by normalized name; the store keeps this in step with the notebook.
+    static var hues: [String: Double] = [:]
+
+    static func hues(in book: Notebook) -> [String: Double] {
+        var result: [String: Double] = [:]
+        for project in book.projects { if let hue = project.hue { result[BoardLink.normalized(project.name)] = hue } }
+        return result
+    }
+
+    /// The hue picked for a project, when one was.
+    static func hue(for name: String, in hues: [String: Double] = hues) -> Double? {
+        let key = BoardLink.normalized(name)
+        guard !key.isEmpty else { return nil }
+        return hues[key]
+    }
+
     static func key(for item: AgendaItem) -> String {
         if !item.project.isEmpty { return item.project }
         return item.isEvent ? "予定:" + item.title : ""
     }
 
     static func color(for name: String) -> Color? {
+        if let hue = hue(for: name) { return ProjectPalette.color(hue: hue) }
         guard let i = index(for: name) else { return nil }
         return Color(UIColor { traits in
             UIColor(rgb: traits.userInterfaceStyle == .dark ? Self.dark[i] : Self.light[i])
@@ -30,10 +47,11 @@ enum ProjectColor {
 
     /// The project color softened toward the background, as task-3days did for its cards (34% color).
     static func tint(for name: String, amount: Double = 0.34) -> Color {
+        let hue = hue(for: name)
         guard let i = index(for: name) else { return Color(uiColor: .secondarySystemGroupedBackground) }
         return Color(UIColor { traits in
             let isDark = traits.userInterfaceStyle == .dark
-            let base = UIColor(rgb: isDark ? Self.dark[i] : Self.light[i])
+            let base = hue.map { ProjectPalette.rgb(hue: $0, dark: isDark) } ?? UIColor(rgb: isDark ? Self.dark[i] : Self.light[i])
             let paper = isDark ? UIColor(rgb: 0x1c1c1a) : UIColor.white
             return base.mixed(with: paper, amount: isDark ? amount * 0.8 : amount)
         })
@@ -171,6 +189,8 @@ struct AgendaRow: View {
     var showsChildProgress = false
     /// In lists not split by day: the day it is planned for, as a small mark.
     var showsDay = false
+    /// The task before and after it in its つながり, as arrows over its name (in place of the hint under it).
+    var showsChainAround = false
     /// 今日へ at the end of the row, for a task not on today yet.
     var onToday: (() -> Void)? = nil
     let onOpen: (AgendaItem) -> Void
@@ -253,6 +273,7 @@ struct AgendaRow: View {
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(ProjectColor.color(for: store.colorName(forProject: parent.project)) ?? Palette.accent)
                     }
+                    if showsChainAround, let task, task.parentID == nil { ChainAround(task: task) }
                     // ★ (something that cannot be dropped) in bold, in the color of must.
                     Text(item.title).font(.body.weight(item.isMust && !done ? .bold : .medium))
                         .strikethrough(done).foregroundStyle(done ? Color.secondary : item.isMust ? Palette.must : Color.primary)
@@ -265,7 +286,7 @@ struct AgendaRow: View {
                     if !done, let task, let next = store.notebook.nextChild(of: task.id) {
                         Text("次：\(next.title)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
-                    if let task, task.parentID == nil { ChainHint(task: task) }
+                    if !showsChainAround, let task, task.parentID == nil { ChainHint(task: task) }
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain)
             // The method of a routine (or a task) one tap away, at the end of its row.

@@ -106,7 +106,7 @@ private struct MonthCell: View {
     var body: some View {
         let calendar = Calendar.current
         // Routines would fill every day of the month; the month is for what happens on particular days.
-        let items = Agenda.items(on: day, tasks: store.notebook.tasks, routines: store.notebook.routines)
+        let items = Agenda.calendarItems(on: day, now: now, book: store.notebook)
             .filter { !$0.isBlock && !$0.isRoutine }
         let today = calendar.isDate(day, inSameDayAs: now)
         let weekday = calendar.component(.weekday, from: day)
@@ -189,7 +189,7 @@ struct MonthDayList: View {
     @AppStorage("horme.dayPanelTimetable") private var asTimetable = false
 
     var body: some View {
-        let all = Agenda.items(on: day, tasks: store.notebook.tasks, routines: store.notebook.routines)
+        let all = Agenda.calendarItems(on: day, now: now, book: store.notebook)
         // Held time (sleep, work) stays off the calendar's list; the timetable lays it out as bands, as on 今日.
         let items = all.filter { !$0.isBlock }
         let held = all.filter { $0.isBlock && $0.slot != nil }

@@ -76,4 +76,19 @@ final class PeriodTests: XCTestCase {
         XCTAssertNil(task.periodStart)
         XCTAssertNil(task.period)
     }
+
+    func testTheCalendarsCarryAnOpenPeriodTaskOnTodayAndADoneOneOnItsDay() {
+        let open = appointment()
+        let overdue = TaskItem(title: "先月まで", deadline: day(11, 30), createdAt: day(11, 1), periodStart: day(11, 20))
+        let notYet = TaskItem(title: "年末の大掃除", deadline: day(12, 30), createdAt: day(11, 2), periodStart: day(12, 20))
+        var done = TaskItem(title: "済んだ", deadline: day(12, 31), createdAt: day(11, 3), periodStart: day(12, 1))
+        done.completedAt = day(12, 3, hour: 20)
+        let book = Notebook(tasks: [open, overdue, notYet, done])
+        let now = day(12, 5)
+        let today = Agenda.calendarItems(on: now, now: now, book: book, calendar: calendar).map(\.title)
+        XCTAssertEqual(Set(today), ["12月中にアポ", "先月まで"], "open ones that have begun follow today")
+        XCTAssertTrue(Agenda.calendarItems(on: day(12, 6), now: now, book: book, calendar: calendar).isEmpty)
+        XCTAssertEqual(Agenda.calendarItems(on: day(12, 3), now: now, book: book, calendar: calendar).map(\.title), ["済んだ"])
+        XCTAssertTrue(Agenda.calendarItems(on: now, now: now, book: book, withOpenPeriods: false, calendar: calendar).isEmpty)
+    }
 }

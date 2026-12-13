@@ -82,14 +82,16 @@ public struct Project: Codable, Identifiable, Equatable {
     public var createdAt: Date
     /// What the project is for and how it goes, in the person's words; shown at the top of its page.
     public var overview: String
+    /// A color picked for it, as a hue from 0 to 1; nil for the one its name gives.
+    public var hue: Double?
 
     public init(id: UUID = UUID(), name: String, goal: String = "", deadline: Date? = nil, milestones: [Milestone] = [],
-                origin: String = "", createdAt: Date = Date(), overview: String = "") {
+                origin: String = "", createdAt: Date = Date(), overview: String = "", hue: Double? = nil) {
         self.id = id; self.name = name; self.goal = goal; self.deadline = deadline; self.milestones = milestones
-        self.origin = origin; self.createdAt = createdAt; self.overview = overview
+        self.origin = origin; self.createdAt = createdAt; self.overview = overview; self.hue = hue
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, goal, deadline, milestones, origin, createdAt, overview }
+    enum CodingKeys: String, CodingKey { case id, name, goal, deadline, milestones, origin, createdAt, overview, hue }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -101,6 +103,7 @@ public struct Project: Codable, Identifiable, Equatable {
         origin = try c.decodeIfPresent(String.self, forKey: .origin) ?? ""
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         overview = try c.decodeIfPresent(String.self, forKey: .overview) ?? ""
+        hue = try c.decodeIfPresent(Double.self, forKey: .hue)
     }
 }
 

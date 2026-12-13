@@ -334,7 +334,7 @@ struct WeekShelfView: View {
                 // 期間タスク in their stretch today: one tag on today's row, under the shelves above it.
                 .overlay(alignment: .topLeading) {
                     if calendar.isDate(day, inSameDayAs: now) {
-                        let stretch = store.notebook.periodTasks(on: now)
+                        let stretch = store.notebook.periodTasks(followingToday: now)
                         if !stretch.isEmpty {
                             PeriodTag(tasks: stretch, now: now) { onOpen(AgendaItem(task: $0)) }
                                 .padding(.leading, gutter + 8).offset(y: -10)
@@ -437,7 +437,7 @@ struct WeekShelfView: View {
 
     /// The sheet opens on the day, scrolled to the thing tapped (or to the time of day), and points it out.
     private func focusOn(day: Date, band: Band, item: AgendaItem?) {
-        let items = Agenda.items(on: day, tasks: store.notebook.tasks, routines: store.notebook.routines)
+        let items = Agenda.calendarItems(on: day, now: now, book: store.notebook, withOpenPeriods: false)
         let first = items.filter { !$0.isBlock && Band.of($0) == band }.compactMap(\.slot).map(\.start).min()
         // A thing without a time is in the row at the top of the sheet; the hours open as usual.
         let minute: Int? = item != nil ? item?.slot?.start : (first ?? band.usualStart)
@@ -633,7 +633,7 @@ private struct ShelfRow: View {
 
     var body: some View {
         let calendar = Calendar.current
-        let items = Agenda.items(on: day, tasks: store.notebook.tasks, routines: store.notebook.routines)
+        let items = Agenda.calendarItems(on: day, now: now, book: store.notebook, withOpenPeriods: false)
         let held = items.filter { $0.isBlock && $0.slot != nil }
         let today = calendar.isDate(day, inSameDayAs: now)
         let past = calendar.startOfDay(for: day) < calendar.startOfDay(for: now)
@@ -872,7 +872,7 @@ private struct SheetDays: View {
     private let hourHeight: CGFloat = 36
 
     var body: some View {
-        let perDay = days.map { Agenda.items(on: $0, tasks: store.notebook.tasks, routines: store.notebook.routines) }
+        let perDay = days.map { Agenda.calendarItems(on: $0, now: now, book: store.notebook) }
         let untimed = perDay.map { $0.filter { $0.slot == nil && !$0.isBlock } }
         VStack(spacing: 0) {
             if untimed.contains(where: { !$0.isEmpty }) {

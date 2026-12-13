@@ -36,14 +36,16 @@ enum ScheduleSnapshotWriter {
         let last = max(calendar.date(byAdding: .day, value: -1, to: afterNext) ?? today,
                        calendar.date(byAdding: .day, value: 42, to: today) ?? today)
         var snapshot = ScheduleSnapshot(made: now)
+        let hues = ProjectColor.hues(in: book)
         var day = first
         while day <= last {
-            let items = Agenda.items(on: day, tasks: book.tasks, routines: book.routines, calendar: calendar)
+            let items = Agenda.calendarItems(on: day, now: now, book: book, calendar: calendar)
                 .filter { !$0.isBlock }
                 .map { item in
                     ScheduleSnapshot.Item(title: item.title, start: item.slot?.start, end: item.slot?.end,
                                           isEvent: item.isEvent, isMust: item.isMust, isDone: item.isDone,
-                                          color: ProjectColor.index(for: ProjectColor.key(for: item)), routine: item.isRoutine ? true : nil)
+                                          color: ProjectColor.index(for: ProjectColor.key(for: item)),
+                                          hue: ProjectColor.hue(for: ProjectColor.key(for: item), in: hues), routine: item.isRoutine ? true : nil)
                 }
             if !items.isEmpty { snapshot.days[ScheduleSnapshot.key(day, calendar: calendar)] = items }
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }

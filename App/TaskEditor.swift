@@ -133,6 +133,13 @@ struct TaskEditor: View {
                             Spacer()
                             Text("子タスクごと").foregroundStyle(.secondary)
                         }
+                    } else if task.period != nil && !task.isEvent {
+                        // A 期間タスク has no day of its own: it goes along with today until it is done.
+                        HStack {
+                            Text("予定日")
+                            Spacer()
+                            Text("期間中は毎日").foregroundStyle(.secondary)
+                        }
                     } else {
                         OptionalDateRow(title: "予定日", date: $task.plannedAt, placeholder: task.isEvent ? "今日" : "未定（いつでも）",
                                         clearable: !task.isEvent)
@@ -154,7 +161,11 @@ struct TaskEditor: View {
                             OptionalDateRow(title: "締切", date: $task.deadline,
                                             placeholder: projectDeadline.map { "プロジェクトの期限 \($0.shortDay)" } ?? "未定")
                         }
-                        PeriodRow(start: $task.periodStart, end: $task.deadline)
+                        PeriodRow(start: Binding(get: { task.periodStart }, set: { start in
+                            task.periodStart = start
+                            // With a stretch, the planned day (and its time) goes: the stretch says when.
+                            if start != nil { task.plannedAt = nil; task.slot = nil; task.scheduledTime = "" }
+                        }), end: $task.deadline)
                     }
                 }
                 ListChecklistSection(task: task)

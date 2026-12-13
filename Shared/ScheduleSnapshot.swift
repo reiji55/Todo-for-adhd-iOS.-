@@ -17,6 +17,8 @@ struct ScheduleSnapshot: Codable, Equatable {
         var isDone = false
         /// The project's place in the palette; nil for Horme's own green.
         var color: Int?
+        /// A color picked for the project (a hue from 0 to 1), over its place in the palette.
+        var hue: Double?
         /// A routine: in the day's list, but not a dot on the week or the month.
         var routine: Bool?
 
@@ -105,6 +107,25 @@ enum ProjectPalette {
             ? UIColor(red: 0.44, green: 0.7, blue: 0.62, alpha: 1)
             : UIColor(red: 0.2, green: 0.37, blue: 0.34, alpha: 1)
     })
+
+    /// A picked hue as a color as bright and as strong as the palette's, for light or dark mode. Greens and
+    /// yellows are taken a little darker in light mode, so white text and thin lines stay readable.
+    static func rgb(hue: Double, dark: Bool) -> UIColor {
+        let h = hue - floor(hue)
+        let angle = (h * 360 - 100) * .pi / 180
+        let bump = max(0, cos(angle))
+        return dark ? UIColor(hue: h, saturation: 0.52, brightness: 0.98, alpha: 1)
+                    : UIColor(hue: h, saturation: 0.72, brightness: 0.8 - 0.22 * bump, alpha: 1)
+    }
+
+    static func color(hue: Double) -> Color {
+        Color(uiColor: UIColor { traits in rgb(hue: hue, dark: traits.userInterfaceStyle == .dark) })
+    }
+
+    static func color(_ index: Int?, hue: Double?) -> Color {
+        if let hue { return color(hue: hue) }
+        return color(index)
+    }
 
     static func color(_ index: Int?) -> Color {
         guard let index, light.indices.contains(index) else { return green }

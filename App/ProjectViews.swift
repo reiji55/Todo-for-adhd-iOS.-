@@ -1177,6 +1177,9 @@ struct ProjectEditor: View {
                     TextField("何のためのプロジェクトか、どう進めるか", text: $project.overview, axis: .vertical).lineLimit(3...12)
                 } header: { Text("概要") } footer: { Text("プロジェクトのページの上に出ます。").onlyInDemo() }
                 Section {
+                    ProjectHuePicker(hue: $project.hue, name: trimmedName)
+                } header: { Text("色") } footer: { Text("カードやタグ、カレンダーでこの色になります。丸を左右に動かして選びます。").onlyInDemo() }
+                Section {
                     Toggle("期限を決める", isOn: $hasDeadline.animation())
                     if hasDeadline {
                         DatePicker("期限", selection: Binding(get: { project.deadline ?? Date() }, set: { project.deadline = $0 }),
@@ -1444,5 +1447,73 @@ struct IdeaToProjectSheet: View {
             store.projectToOpen = ProjectBook.key(project.name)
             dismiss()
         }
+    }
+}
+
+/// 色: a band of colors with a circle to drag along it. Until one is picked, the circle sits on the color the
+/// name gives, and 自動に戻す goes back to that.
+@MainActor
+struct ProjectHuePicker: View {
+    @Binding var hue: Double?
+    let name: String
+    private static let stops = 24
+
+    /// Where the color the name gives sits on the band.
+    private var autoHue: Double {
+        guard let i = ProjectColor.index(for: name.isEmpty ? "プロジェクト" : name) else { return 0.6 }
+        let rgb = ProjectPalette.light[i]
+        let color = UIColor(red: CGFloat((rgb >> 16) & 0xff) / 255, green: CGFloat((rgb >> 8) & 0xff) / 255,
+                            blue: CGFloat(rgb & 0xff) / 255, alpha: 1)
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        return Double(h)
+    }
+
+    var body: some View {
+        let shown = hue ?? autoHue
+        let current = hue.map { ProjectPalette.color(hue: $0) }
+            ?? ProjectColor.color(for: name.isEmpty ? "プロジェクト" : name) ?? Palette.accent
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 6).fill(current).frame(width: 28, height: 20)
+                Text(hue == nil ? "名前から自動" : "選んだ色").foregroundStyle(.secondary)
+                Spacer()
+                if hue != nil {
+                    Button("自動に戻す") { withAnimation(.snappy) { hue = nil } }.buttonStyle(.borderless)
+                }
+            }
+            GeometryReader { geometry in
+                let width = geometry.size.width
+                let knob: CGFloat = 30
+                let x = knob / 2 + CGFloat(shown) * (width - knob)
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(LinearGradient(colors: (0...Self.stops).map { ProjectPalette.color(hue: Double($0) / Double(Self.stops)) },
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(height: 22)
+                    Circle().fill(current)
+                        .overlay(Circle().strokeBorder(Color.white, lineWidth: 3))
+                        .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                        .frame(width: knob, height: knob)
+                        .position(x: x, y: geometry.size.height / 2)
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                    let picked = (value.location.x - knob / 2) / max(1, width - knob)
+                    hue = min(1, max(0, Double(picked)))
+                })
+            }
+            .frame(height: 34)
+            .accessibilityElement()
+            .accessibilityLabel("色")
+            .accessibilityValue(hue == nil ? "名前から自動" : "\(Int((shown * 360).rounded()))度")
+            .accessibilityAdjustableAction { direction in
+                let step = 1.0 / Double(Self.stops)
+                hue = min(1, max(0, shown + (direction == .increment ? step : -step)))
+            }
+            .accessibilityIdentifier("projectHue")
+        }
+        .padding(.vertical, 4)
     }
 }

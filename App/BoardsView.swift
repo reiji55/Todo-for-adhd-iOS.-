@@ -257,7 +257,8 @@ struct AllTasksView: View {
             foldHeader(fold.name, tasks: fold.tasks, doneCount: finished.count, open: unfolded)
             if unfolded {
                 ForEach(fold.tasks) { task in
-                    row(task, raised: listedDay(task).map(calendar.isDateInToday) == true, showsDay: true)
+                    // Without a project, a つながり's tasks say which come before and after them.
+                    row(task, raised: listedDay(task).map(calendar.isDateInToday) == true, showsDay: true, chainAround: fold.name.isEmpty)
                         .overlay(alignment: .topTrailing) {
                             if top.contains(task.id) {
                                 Text("締切・★").font(.caption2.weight(.bold)).foregroundStyle(Palette.must)
@@ -478,11 +479,12 @@ struct AllTasksView: View {
     }
 
     @ViewBuilder private func row(_ task: TaskItem, reason: String? = nil, raised: Bool = false, startsOpen: Bool = false,
-                                  showsDay: Bool = false) -> some View {
+                                  showsDay: Bool = false, chainAround: Bool = false) -> some View {
         if store.hasChildren(task.id) {
             ParentTaskCard(parent: task, reason: reason, startsOpen: startsOpen, raised: raised) { onOpen(AgendaItem(task: $0)) }
         } else {
-            AgendaRow(item: AgendaItem(task: task), reason: reason, style: raised ? .raised : .card, showsDay: showsDay, onOpen: onOpen)
+            AgendaRow(item: AgendaItem(task: task), reason: reason, style: raised ? .raised : .card, showsDay: showsDay,
+                      showsChainAround: chainAround, onOpen: onOpen)
         }
     }
 

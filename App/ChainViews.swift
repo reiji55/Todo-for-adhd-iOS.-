@@ -184,3 +184,32 @@ struct ChainHint: View {
         }
     }
 }
+
+/// Over a task's name: the task right before it and right after it in its つながり, "← 前" and "→ 次".
+@MainActor
+struct ChainAround: View {
+    @EnvironmentObject private var store: TaskStore
+    let task: TaskItem
+
+    var body: some View {
+        let book = store.notebook
+        let before = book.previous(of: task)
+        let after = book.following(task.id).first
+        if before != nil || after != nil {
+            HStack(spacing: 10) {
+                if let before { side("arrow.left", "前", before) }
+                if let after { side("arrow.right", "次", after) }
+            }
+            .font(.caption2.weight(.semibold)).foregroundStyle(Palette.accent)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func side(_ arrow: String, _ word: String, _ other: TaskItem) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: arrow).accessibilityLabel(word)
+            Text("\(word)：\(other.title)").strikethrough(other.isComplete).lineLimit(1)
+            if other.isComplete { Image(systemName: "checkmark").accessibilityLabel("済み") }
+        }
+    }
+}
