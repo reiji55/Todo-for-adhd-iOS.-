@@ -154,7 +154,6 @@ final class SyncTests: XCTestCase {
         let repo = SharedStoreRepository(directory: directory)
         let book = Notebook(tasks: [TaskItem(title: "既存", createdAt: epoch)])
         try repo.legacy.save(book)
-        let legacyBytes = try Data(contentsOf: repo.legacy.url)
         var state = try repo.load()
         XCTAssertEqual(state.notebook, book)
         state.replica = try seeded(book)
@@ -162,7 +161,7 @@ final class SyncTests: XCTestCase {
         var edited = book; edited.tasks[0].memo = "未送信"
         try state.edit(edited); try repo.save(state)
         XCTAssertEqual(try repo.load(), state)
-        XCTAssertEqual(try Data(contentsOf: repo.legacy.url), legacyBytes)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: repo.legacy.url.path), "the old file goes once the new one reads back")
         try Data("damaged".utf8).write(to: repo.url)
         XCTAssertThrowsError(try repo.load()); XCTAssertThrowsError(try repo.save(state))
         let recovered = try repo.recoverPrevious()

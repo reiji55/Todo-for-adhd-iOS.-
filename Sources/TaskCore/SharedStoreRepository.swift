@@ -122,7 +122,8 @@ extension Data {
 }
 
 /// A single atomic file holds both the local view and all unsent sync changes.
-/// The old notebook.json is read only for migration and is kept untouched.
+/// The old notebook.json is read only for migration. Once the new file reads back fine it is removed, with its
+/// previous copy: it still held things deleted since, and nothing reads it any more.
 public struct SharedStoreRepository {
     public let directory: URL
     public var url: URL { directory.appendingPathComponent("horme-state.json") }
@@ -137,11 +138,18 @@ public struct SharedStoreRepository {
     private let knownGood = KnownGood()
     public init(directory: URL) { self.directory = directory }
 
+    private func removeLegacyFiles() {
+        for file in [legacy.url, legacy.previousURL] where FileManager.default.fileExists(atPath: file.path) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
     public func load() throws -> SharedStoreState {
         if FileManager.default.fileExists(atPath: url.path) {
             let data = try Data(contentsOf: url)
             let state = try SharedStoreState.decode(data)
             knownGood.data = data
+            removeLegacyFiles()
             return state
         }
         let state = SharedStoreState(notebook: try legacy.load())

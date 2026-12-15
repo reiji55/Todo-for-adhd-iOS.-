@@ -145,7 +145,12 @@ final class TaskStore: ObservableObject {
         guard !loadFailed else { return }
         var next = state
         guard next.blankDeleted() else { return }
-        do { try repository.save(next); state = next } catch { self.error = error.localizedDescription }
+        do {
+            try repository.save(next)
+            // Saved once more, so the copy kept of the file before this one is blanked too.
+            try repository.save(next)
+            state = next
+        } catch { self.error = error.localizedDescription }
     }
 
     /// A read that failed because the phone is locked waits for the unlock; any other failure protects the file
