@@ -131,7 +131,10 @@ struct GetWeekIntent: AppIntent {
 struct AddTaskIntent: AppIntent {
     static var title: LocalizedStringResource = "タスクを追加"
     static var description = IntentDescription("Hormeにタスクを追加します。日を選ばなければ日付なし（いつでも）で入ります。日付を指定すると「日」より優先します。")
-    @Parameter(title: "タスク名") var name: String
+    /// Run from a Shortcuts widget, the Home Screen or the Action button, it asks only for the name, in a small
+    /// box over the screen, and Horme does not open.
+    static var openAppWhenRun = false
+    @Parameter(title: "タスク名", requestValueDialog: "タスク名は？") var name: String
     @Parameter(title: "日", default: .anytime) var day: HormeDay
     @Parameter(title: "日付") var date: Date?
     @Parameter(title: "開始時刻") var start: Date?
@@ -155,7 +158,9 @@ struct AddTaskIntent: AppIntent {
         if planned != nil, let start { task.slot = TimeSlot(start: ClockMinutes.minutes(start), duration: minutes) }
         guard !task.title.isEmpty else { throw HormeIntentError.saveFailed("タスク名が空です。") }
         guard store.upsert(task) else { throw HormeIntentError.saveFailed(store.error ?? "") }
-        let when = [planned.map { PlainText.dayTitle($0) } ?? "いつでも", task.slot?.label].compactMap { $0 }.joined(separator: " ")
+        // Without a day it simply goes in: "追加しました" is all there is to say.
+        guard let planned else { return .result(value: TaskEntity(task), dialog: "「\(task.title)」を追加しました。") }
+        let when = [PlainText.dayTitle(planned), task.slot?.label].compactMap { $0 }.joined(separator: " ")
         return .result(value: TaskEntity(task), dialog: "「\(task.title)」を\(when)に追加しました。")
     }
 }

@@ -29,6 +29,7 @@ struct SettingsView: View {
                 SharingSection()
                 NotificationSettingsSection()
                 LockScreenSection()
+                QuickAddShortcutSection()
                 if Edition.full { ClaudeBridgeSection() }
                 if Edition.full { LabSection() }
                 Section {
@@ -154,6 +155,41 @@ struct SettingsView: View {
     private func exportSafetyBackup(beforeSharing: Bool) {
         do { document = BackupDocument(data: try store.backupData(beforeSharing: beforeSharing)); exporter = true }
         catch { localError = error.localizedDescription }
+    }
+}
+
+/// アプリを開かずにタスクを追加: Horme's own widgets cannot take typing, so the name-only box comes from the
+/// Shortcuts app (its widget, an icon on the Home Screen, or the Action button) running タスクを追加.
+@MainActor
+private struct QuickAddShortcutSection: View {
+    @Environment(\.openURL) private var openURL
+    @State private var open = false
+
+    var body: some View {
+        Section {
+            DisclosureGroup("アプリを開かずにタスクを追加", isExpanded: $open) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("押すと小さな入力欄が出て、タスク名を入れて「完了」で「いつでも」に入ります。Hormeは開きません。")
+                    step(1, "ホーム画面の空いたところを長押し →「編集」→「ウィジェットを追加」→「ショートカット」を置く")
+                    step(2, "置いたウィジェットを長押し →「ウィジェットを編集」→ ショートカットに Horme の「タスクを追加」を選ぶ")
+                    Text("アイコンにするなら：ショートカットアプリの Horme で「タスクを追加」を長押し →「ホーム画面に追加」。アクションボタンにも割り当てられます（設定 → アクションボタン → ショートカット）。")
+                        .foregroundStyle(.secondary)
+                }
+                .font(.subheadline)
+                .padding(.vertical, 4)
+                Button("ショートカットアプリを開く", systemImage: "square.2.layers.3d") {
+                    if let url = URL(string: "shortcuts://") { openURL(url) }
+                }
+            }
+        }
+    }
+
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("\(number)").font(.caption.weight(.heavy)).foregroundStyle(.white)
+                .frame(width: 20, height: 20).background(Circle().fill(Palette.accent))
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
