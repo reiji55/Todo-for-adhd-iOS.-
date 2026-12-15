@@ -184,6 +184,8 @@ struct MonthDayList: View {
     let onAdd: (Date) -> Void
     /// 複数の日付にコピー: the days tapped next get a copy.
     let onCopy: (AgendaItem) -> Void
+    /// 日付を変更: the next day tapped in the calendar above is where it goes.
+    var onMove: ((AgendaItem) -> Void)? = nil
     @State private var moving: AgendaItem?
     /// The day as a list, or hour by hour.
     @AppStorage("horme.dayPanelTimetable") private var asTimetable = false
@@ -247,7 +249,8 @@ struct MonthDayList: View {
             }
             Text("長押しで、日付の変更・複数の日付へのコピー・削除ができます。").font(.caption2).foregroundStyle(.secondary).onlyInDemo()
         }
-        .environment(\.agendaRowActions, AgendaRowActions(onMove: { moving = $0 }, onCopy: onCopy, offersDelete: true))
+        .environment(\.agendaRowActions, AgendaRowActions(onMove: { item in if let onMove { onMove(item) } else { moving = item } },
+                                                          onCopy: onCopy, offersDelete: true))
         .sheet(item: $moving) { item in
             MoveToDaySheet(item: item, from: day)
                 .presentationDetents([.medium, .large])
@@ -285,20 +288,23 @@ private struct MoveToDaySheet: View {
     }
 }
 
-/// While copying: which thing, and 完了.
+/// While copying (or moving): which thing, and 完了 (やめる).
 struct CopyBanner: View {
     let title: String
     let count: Int
+    /// Moving: one day tapped and it goes there.
+    var moving = false
     let onDone: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("「\(title)」をコピーする日をタップ").font(.subheadline.weight(.bold)).lineLimit(1)
-                Text(count == 0 ? "何日でも続けて選べます" : "\(count)日にコピーしました").font(.caption).opacity(0.85)
+                Text("「\(title)」を\(moving ? "移す" : "コピーする")日をタップ").font(.subheadline.weight(.bold)).lineLimit(1)
+                Text(moving ? "時間はそのまま。ほかの月は左右にめくれます"
+                            : count == 0 ? "何日でも続けて選べます" : "\(count)日にコピーしました").font(.caption).opacity(0.85)
             }
             Spacer(minLength: 4)
-            Button("完了", action: onDone).font(.subheadline.weight(.heavy))
+            Button(moving ? "やめる" : "完了", action: onDone).font(.subheadline.weight(.heavy))
                 .padding(.horizontal, 14).frame(minHeight: 34)
                 .background(Color.white, in: Capsule())
                 .foregroundStyle(Palette.accent)
@@ -321,6 +327,7 @@ struct TabletCalendarView: View {
     @State private var weekDay: Date?
     @State private var copying: AgendaItem?
     @State private var copiedCount = 0
+    @State private var moving: AgendaItem?
     #if DEBUG
     init(onOpen: @escaping (AgendaItem) -> Void, onAdd: @escaping (Date) -> Void) {
         self.onOpen = onOpen
@@ -344,12 +351,14 @@ struct TabletCalendarView: View {
             if monthMode {
                 HStack(alignment: .top, spacing: 16) {
                     ScrollView {
-                        MonthCalendarView(month: $month, now: Date(), selected: chosen, cellHeight: 110, copying: copying != nil) { tap($0) }
+                        MonthCalendarView(month: $month, now: Date(), selected: chosen, cellHeight: 110,
+                                          copying: copying != nil || moving != nil) { tap($0) }
                             .padding(.bottom, 90)
                     }
                     ScrollView {
                         MonthDayList(day: chosen, now: Date(), onOpen: onOpen, onAdd: onAdd,
-                                     onCopy: { item in copiedCount = 0; copying = item })
+                                     onCopy: { item in moving = nil; copiedCount = 0; copying = item },
+                                     onMove: { item in copying = nil; moving = item })
                             .padding(.bottom, 90)
                     }
                     .frame(width: 320)
@@ -358,6 +367,9 @@ struct TabletCalendarView: View {
                 .overlay(alignment: .bottom) {
                     if let copying {
                         CopyBanner(title: copying.title, count: copiedCount) { self.copying = nil }
+                            .frame(maxWidth: 520).padding(.bottom, 12)
+                    } else if let moving {
+                        CopyBanner(title: moving.title, count: 0, moving: true) { self.moving = nil }
                             .frame(maxWidth: 520).padding(.bottom, 12)
                     }
                 }
@@ -369,6 +381,14 @@ struct TabletCalendarView: View {
     }
 
     private func tap(_ day: Date) {
+        if let moving {
+            if store.move(moving, to: day, slot: moving.slot) {
+                store.offerUndo("「\(moving.title)」を\(day.formatted(.dateTime.month(.defaultDigits).day()))へ移しました")
+            }
+            self.moving = nil
+            withAnimation(.snappy(duration: 0.25)) { chosen = Calendar.current.startOfDay(for: day) }
+            return
+        }
         if let copying, case .task(let id) = copying.source {
             if store.copyTask(id, to: day) { copiedCount += 1 }
             return

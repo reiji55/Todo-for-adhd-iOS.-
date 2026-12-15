@@ -35,6 +35,14 @@ public struct SharedStoreState: Codable, Equatable {
         replica = fresh
     }
 
+    /// Empties what deleted things still say in the sync records, to be sent on the next sync. True when it did.
+    public mutating func blankDeleted(now: Date = Date()) -> Bool {
+        guard var updated = replica, !updated.blankDeleted(device: deviceID, now: now).isEmpty else { return false }
+        replica = updated
+        if connection != nil { hasPendingChanges = true }
+        return true
+    }
+
     /// Says that a change was checked by `edit` or `receive`: the book keeps its rules, and what changed writes
     /// and reads back. A state saved with it need not be read back whole again (see `SharedStoreRepository.save(_:after:)`).
     public struct CheckedEdit {

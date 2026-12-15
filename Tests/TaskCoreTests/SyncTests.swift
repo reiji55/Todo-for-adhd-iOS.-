@@ -65,6 +65,26 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(try deleting.materialize().tasks.first?.title, "削除")
     }
 
+    func testADeletedThingKeepsNothingItSaidInTheSyncRecords() throws {
+        let book = Notebook(tasks: [TaskItem(title: "人に見せたくない", memo: "メモ")])
+        var replica = try seeded(book)
+        let id = "task_\(book.tasks[0].id.uuidString)"
+        try replica.apply(before: book, after: Notebook(), device: "A", now: epoch)
+        let words = replica.records[id]!.fields.filter { $0.key != "alive" }.map(\.value.value)
+        XCTAssertTrue(words.allSatisfy { $0 == Data("null".utf8) }, "only the mark that it is gone is left")
+        // A device that had not heard of the deletion writes to it afterwards: blanked again on the next pass.
+        var late = try seeded(book)
+        var edited = book; edited.tasks[0].memo = "後から"
+        try late.apply(before: book, after: edited, device: "B", now: epoch.addingTimeInterval(10))
+        try replica.merge(Array(late.records.values))
+        XCTAssertEqual(replica.blankDeleted(device: "A", now: epoch.addingTimeInterval(20)), [id])
+        XCTAssertTrue(replica.records[id]!.fields.filter { $0.key != "alive" }.allSatisfy { $0.value.value == Data("null".utf8) })
+        XCTAssertTrue(replica.blankDeleted(device: "A", now: epoch.addingTimeInterval(30)).isEmpty)
+        // Undo brings all of it back.
+        try replica.apply(before: Notebook(), after: book, device: "A", now: epoch.addingTimeInterval(40))
+        XCTAssertEqual(try replica.materialize().tasks.first?.memo, "メモ")
+    }
+
     func testStepDeletionAndIndependentStepCompletionDoNotResurrectDeletedSteps() throws {
         let book = Notebook(tasks: [TaskItem(title: "手順", steps: [Step(title: "一"), Step(title: "二")])])
         var a = try seeded(book), b = a

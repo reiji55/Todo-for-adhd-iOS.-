@@ -541,7 +541,7 @@ export const tools: Tool[] = [
         for (const t of book.tasks) if (sameID(t.follows, task.id)) writer.set(`task_${t.id}`, { follows: task.follows ?? null });
         // An event's 関連タスク stay, on their own.
         for (const t of book.tasks) if (sameID(t.eventID, task.id)) writer.set(`task_${t.id}`, { eventID: null });
-        for (const t of [task, ...piecesOf(book, task.id)]) { writer.set(`task_${t.id}`, { alive: false }); removed.add(t.id.toUpperCase()); }
+        for (const t of [task, ...piecesOf(book, task.id)]) { writer.remove(`task_${t.id}`); removed.add(t.id.toUpperCase()); }
         if (task.parentID) parents.add(task.parentID);
       }
       for (const parent of parents) settle(writer, book, parent, new Map(), removed, now);
@@ -1013,7 +1013,7 @@ export const tools: Tool[] = [
       const item = findItem(book, args.id);
       const writer = new Writer(records, "claude", now.getTime());
       if (args.remove) {
-        writer.set(`item_${item.id}`, { alive: false });
+        writer.remove(`item_${item.id}`);
         writer.set(`list_${item.listID}`, { updatedAt: nowISO(now) });
         return { result: { removed: item.id }, changes: writer.changes };
       }

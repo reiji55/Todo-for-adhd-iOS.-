@@ -53,6 +53,8 @@ struct WeekShelfView: View {
     /// 複数の日付にコピー in the month: the thing being copied, and to how many days so far.
     @State private var copying: AgendaItem?
     @State private var copiedCount = 0
+    /// 日付を変更: the next day tapped (in the month, or a day of the week) is where this goes.
+    @State private var moving: AgendaItem?
     /// The dates still turning after a flick, a day at a time.
     @State private var spinning: Task<Void, Never>?
     @Environment(\.selectedTab) private var selectedTab
@@ -95,6 +97,7 @@ struct WeekShelfView: View {
             } else {
                 copying = nil
             }
+            moving = nil
         }
     }
 
@@ -131,7 +134,8 @@ struct WeekShelfView: View {
         VStack(spacing: 14) {
             shelf(now: now)
             MonthDayList(day: selectedDay, now: now, onOpen: onOpen, onAdd: onAdd,
-                         onCopy: { item in withAnimation(.snappy) { copiedCount = 0; copying = item } })
+                         onCopy: { item in withAnimation(.snappy) { moving = nil; copiedCount = 0; copying = item } },
+                         onMove: { item in withAnimation(.snappy) { copying = nil; moving = item } })
                 .padding(.horizontal, 4)
                 .id(Self.dayListID)
         }
@@ -173,7 +177,7 @@ struct WeekShelfView: View {
 
     /// The ⊕; with the sheet up or in the month, what is added goes on the chosen day.
     @ViewBuilder private var addButton: some View {
-        if copying == nil {
+        if copying == nil && moving == nil {
             FloatingAddButton { onPick($0, selectedDay) }.tutorialSpot(.addButton, circle: true)
                 .padding(.trailing, 20).padding(.bottom, 10)
         }
@@ -186,15 +190,22 @@ struct WeekShelfView: View {
             }
             .padding(.bottom, 10)
             .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let moving {
+            CopyBanner(title: moving.title, count: 0, moving: true) {
+                withAnimation(.snappy) { self.moving = nil }
+            }
+            .padding(.bottom, 10)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
     /// The month, and the chosen day's things under it.
     private func monthPage(now: Date) -> some View {
         VStack(spacing: 14) {
-            MonthCalendarView(month: $month, now: now, selected: selectedDay, copying: copying != nil) { tapMonthDay($0) }
+            MonthCalendarView(month: $month, now: now, selected: selectedDay, copying: copying != nil || moving != nil) { tapMonthDay($0) }
             MonthDayList(day: selectedDay, now: now, onOpen: onOpen, onAdd: onAdd,
-                         onCopy: { item in withAnimation(.snappy) { copiedCount = 0; copying = item } })
+                         onCopy: { item in withAnimation(.snappy) { moving = nil; copiedCount = 0; copying = item } },
+                         onMove: { item in withAnimation(.snappy) { copying = nil; moving = item } })
         }
         .padding(.horizontal, 8).padding(.top, 6)
         .padding(.bottom, 90)
@@ -203,6 +214,19 @@ struct WeekShelfView: View {
 
     /// A day tapped in the month is chosen, and the week behind follows it; while copying, it gets a copy.
     private func tapMonthDay(_ day: Date) {
+        if let moving {
+            if store.move(moving, to: day, slot: moving.slot) {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                store.offerUndo("「\(moving.title)」を\(day.formatted(.dateTime.month(.defaultDigits).day()))へ移しました")
+            }
+            withAnimation(.snappy(duration: 0.25)) {
+                self.moving = nil
+                selectedDay = Calendar.current.startOfDay(for: day)
+                weekStart = WeekView.monday(of: day)
+                focus = nil
+            }
+            return
+        }
         if let copying, case .task(let id) = copying.source {
             if store.copyTask(id, to: day) {
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -415,7 +439,7 @@ struct WeekShelfView: View {
     /// sheet is (down, it stays down).
     private func select(_ day: Date) {
         // While copying, a day tapped gets a copy instead.
-        if copying != nil { tapMonthDay(day); return }
+        if copying != nil || moving != nil { tapMonthDay(day); return }
         let chosen = Calendar.current.startOfDay(for: day)
         guard chosen != selectedDay else { return }
         UISelectionFeedbackGenerator().selectionChanged()

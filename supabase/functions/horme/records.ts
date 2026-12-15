@@ -163,9 +163,13 @@ export function materialize(records: SyncRecord[]): Book {
 export class Writer {
   readonly stamp: Stamp;
   private records = new Map<string, SyncRecord>();
+  private existing = new Map<string, SyncRecord>();
   constructor(existing: SyncRecord[], device = "claude", now = Date.now()) {
     let max = 0;
-    for (const r of existing) for (const f of Object.values(r.fields)) max = Math.max(max, f.stamp.tick);
+    for (const r of existing) {
+      this.existing.set(r.id, r);
+      for (const f of Object.values(r.fields)) max = Math.max(max, f.stamp.tick);
+    }
     this.stamp = { tick: Math.max(max + 1, now), device };
   }
   set(id: string, values: Record<string, unknown>) {
@@ -174,6 +178,12 @@ export class Writer {
       record.fields[key] = { value: encodeValue(value), stamp: this.stamp };
     }
     this.records.set(id, record);
+  }
+  /** Deletes a thing: the mark that it is gone, and every other field emptied, so no copy of what it said stays. */
+  remove(id: string) {
+    const values: Record<string, unknown> = { alive: false };
+    for (const key of Object.keys(this.existing.get(id)?.fields ?? {})) if (key !== "alive") values[key] = null;
+    this.set(id, values);
   }
   get changes(): SyncRecord[] { return [...this.records.values()]; }
 }

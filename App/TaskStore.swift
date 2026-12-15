@@ -123,6 +123,7 @@ final class TaskStore: ObservableObject {
             Task { @MainActor [weak self] in self?.requestSync() }
         }
         moveCardsIntoProjectsOnce()
+        blankDeletedRecords()
         // Property observers do not run during init, so data loaded here is converted explicitly.
         if notebook.needsStepConversion { scheduleStepConversion() }
 #if DEBUG
@@ -136,6 +137,15 @@ final class TaskStore: ObservableObject {
             routineRun = nil
         }
 #endif
+    }
+
+    /// What deleted things said, still kept in the sync records from before deleting blanked it, is emptied and
+    /// goes out with the next sync, so iCloud and the Claude bridge keep no copy of it either.
+    private func blankDeletedRecords() {
+        guard !loadFailed else { return }
+        var next = state
+        guard next.blankDeleted() else { return }
+        do { try repository.save(next); state = next } catch { self.error = error.localizedDescription }
     }
 
     /// A read that failed because the phone is locked waits for the unlock; any other failure protects the file
@@ -163,6 +173,7 @@ final class TaskStore: ObservableObject {
                 routineRun = Self.loadRoutineRun()
             }
             moveCardsIntoProjectsOnce()
+            blankDeletedRecords()
             if notebook.needsStepConversion { scheduleStepConversion() }
             if isForeground { restoreBridgeIfNeeded(); requestSync() }
         } catch {

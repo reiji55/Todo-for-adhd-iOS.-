@@ -41,8 +41,9 @@ struct QuickAddSheet: View {
     @State private var title = ""
     @State private var day: Date?
     @State private var slot: TimeSlot?
+    /// The full editor, shown in this sheet in place of the short form (an event, or くわしく書く): one screen,
+    /// never one sheet over another.
     @State private var details: TaskItem?
-    @State private var pendingID: UUID?
     @State private var detent: PresentationDetent = .medium
     /// The thing on a list this plans; it moves to the list's history when the plan is done.
     @State private var source: ListItem?
@@ -58,6 +59,11 @@ struct QuickAddSheet: View {
         _source = State(initialValue: item)
         _wholeList = State(initialValue: list)
         _title = State(initialValue: item?.title ?? list?.name ?? Drafts.text(Self.draftKey))
+        // An event is written in the full editor from the start.
+        if isEvent {
+            _details = State(initialValue: TaskItem(title: item?.title ?? "", plannedAt: day.map { Calendar.current.startOfDay(for: $0) }
+                                                    ?? Calendar.current.startOfDay(for: Date()), isEvent: true))
+        }
     }
 
     /// What was typed and not added yet comes back the next time (not for a plan from a list, which starts from its name).
@@ -67,6 +73,20 @@ struct QuickAddSheet: View {
     private var trimmed: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
+        Group {
+            if let details {
+                TaskEditor(task: details, original: nil)
+                    // Saved there: that was the adding, so what was typed here is used up.
+                    .onDisappear { if keepsDraft, store.task(details.id) != nil { Drafts.clear(Self.draftKey) } }
+            } else {
+                form
+            }
+        }
+        .presentationDetents(details == nil ? [.medium, .large] : [.large], selection: $detent)
+        .storeErrorAlert()
+    }
+
+    private var form: some View {
         NavigationStack {
             Form {
                 Section {
@@ -87,7 +107,7 @@ struct QuickAddSheet: View {
                         .accessibilityIdentifier("quickAddProject")
                 }
                 Section {
-                    Button("くわしく書く", systemImage: "square.and.pencil") { details = makeTask() }
+                    Button("くわしく書く", systemImage: "square.and.pencil") { openDetails() }
                         .font(.subheadline)
                 }
             }
@@ -106,24 +126,19 @@ struct QuickAddSheet: View {
             .onChange(of: isEvent) { _, event in
                 if event && day == nil { day = Calendar.current.startOfDay(for: Date()) }
                 // An event is written in the full editor, without asking for くわしく書く first.
-                if event && details == nil { details = makeTask() }
+                if event && details == nil { openDetails() }
             }
             .onChange(of: day) { _, day in if day == nil { slot = nil } }
             .onChange(of: title) { _, text in if keepsDraft { Drafts.save(Self.draftKey, text) } }
             .onAppear { focused = source == nil && wholeList == nil }
-            // Saved from the full editor: that was the adding, so this sheet closes too.
-            .sheet(item: $details, onDismiss: {
-                if let id = pendingID, store.task(id) != nil {
-                    if keepsDraft { Drafts.clear(Self.draftKey) }
-                    dismiss()
-                }
-                pendingID = nil
-            }) { task in
-                TaskEditor(task: task, original: nil).onAppear { pendingID = task.id }
-            }
         }
-        .presentationDetents([.medium, .large], selection: $detent)
-        .storeErrorAlert()
+    }
+
+    private func openDetails() {
+        focused = false
+        let task = makeTask()
+        detent = .large
+        withAnimation(.snappy) { details = task }
     }
 
     /// Where this comes from, when it is planned from a list.

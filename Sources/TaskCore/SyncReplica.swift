@@ -54,11 +54,41 @@ public struct SyncRecord: Codable, Equatable {
 
 /// The replica is saved atomically with the visible data. Unsent edits therefore
 /// survive termination and are retried by comparing these fields with CloudKit.
-/// Deleted records/steps retain tombstones so stale offline edits cannot revive them.
+/// Deleted records/steps retain tombstones so stale offline edits cannot revive them. A tombstone keeps only
+/// that mark: what the thing said is blanked with the same stamp, so no copy of it stays here, in iCloud or on
+/// the Claude bridge.
 public struct SyncReplica: Codable, Equatable {
     public var records: [String: SyncRecord] = [:]
     public var clock: Int64 = 0
     public init() {}
+
+    private static let null = Data("null".utf8)
+
+    /// Every field but the deletion mark, emptied.
+    private static func blank(_ record: inout SyncRecord, stamp: SyncStamp) {
+        for (key, field) in record.fields where key != "alive" && field.value != null {
+            record.fields[key] = SyncField(value: null, stamp: stamp)
+        }
+    }
+
+    /// Deleted things that still hold what they said (deleted before tombstones were blanked, or written to by a
+    /// device that had not heard of the deletion): blanked now, with a new stamp so the blank reaches everywhere.
+    /// Returns the ids of the records it changed.
+    @discardableResult
+    public mutating func blankDeleted(device: String, now: Date = Date()) -> Set<String> {
+        let dead = records.filter { _, record in
+            (try? Self.object(record.fields["alive"]?.value) as? Bool) == false
+                && record.fields.contains { $0.key != "alive" && $0.value.value != Self.null }
+        }
+        guard !dead.isEmpty, clock < Int64.max - 1 else { return [] }
+        clock = max(clock + 1, Int64(now.timeIntervalSince1970 * 1000))
+        let stamp = SyncStamp(tick: clock, device: device)
+        for (id, var record) in dead {
+            Self.blank(&record, stamp: stamp)
+            records[id] = record
+        }
+        return Set(dead.keys)
+    }
 
     public mutating func merge(_ incoming: [SyncRecord]) throws {
         for record in incoming {
@@ -83,6 +113,7 @@ public struct SyncReplica: Codable, Equatable {
             var record = records[id] ?? SyncRecord(id: id)
             if new[id] == nil {
                 record.fields["alive"] = SyncField(value: Data("false".utf8), stamp: stamp)
+                Self.blank(&record, stamp: stamp)
             } else {
                 if old[id] == nil {
                     record.fields["alive"] = SyncField(value: Data("true".utf8), stamp: stamp)

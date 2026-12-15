@@ -230,8 +230,9 @@ struct ListPage: View {
     @State private var opened: ListItemRouteID?
     @State private var planning: StockList?
     @State private var editingTask: TaskItem?
-    @State private var renaming = false
-    @State private var newName = ""
+    /// The name at the top, edited where it is: a tap puts the cursor in it.
+    @State private var titleDraft = ""
+    @FocusState private var editingTitle: Bool
     @State private var confirmDelete = false
     /// Headings folded away.
     @State private var collapsed: Set<String> = []
@@ -277,15 +278,25 @@ struct ListPage: View {
         let trip = book.tasks.filter { $0.listID == list.id && !$0.isComplete }.min { $0.createdAt < $1.createdAt }
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if Self.longName(list.name) {
-                    // A long name would be cut short in the title bar: here it is whole, over lines.
-                    Text(list.name).font(.title3.weight(.heavy)).fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
-                        .accessibilityAddTraits(.isHeader)
-                }
+                // The name, whole over lines, and written over in place: a tap on it edits it.
+                TextField("リストの名前", text: $titleDraft, axis: .vertical)
+                    .font(Self.longName(titleDraft) ? .title3.weight(.heavy) : .largeTitle.weight(.bold))
+                    .lineLimit(1...4)
+                    .focused($editingTitle)
+                    .submitLabel(.done)
+                    .padding(.horizontal, 4)
+                    // Return ends the name (it is one line of text, wrapped only to show it whole).
+                    .onChange(of: titleDraft) { _, text in
+                        if text.contains("\n") { titleDraft = text.replacingOccurrences(of: "\n", with: ""); editingTitle = false }
+                    }
+                    .onChange(of: editingTitle) { was, now in if was && !now { saveTitle(list) } }
+                    .onAppear { titleDraft = list.name }
+                    .onChange(of: list.name) { _, name in if !editingTitle { titleDraft = name } }
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("listTitle")
                 if let changed = book.lastChange(of: list.id) {
                     Text(ListUpdated.text(changed)).font(.caption).foregroundStyle(.tertiary)
-                        .padding(.horizontal, 4).padding(.top, Self.longName(list.name) ? -10 : -8)
+                        .padding(.horizontal, 4).padding(.top, -10)
                         .accessibilityIdentifier("listUpdated")
                 }
                 if let trip {
@@ -349,12 +360,13 @@ struct ListPage: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle(Self.longName(list.name) ? "" : list.name)
-        .navigationBarTitleDisplayMode(Self.longName(list.name) ? .inline : .large)
+        // The name is at the top of the page, where it is edited; the bar stays small.
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button("名前を変える", systemImage: "pencil") { newName = list.name; renaming = true }
+                    Button("名前を変える", systemImage: "pencil") { editingTitle = true }
                     Button("複製する", systemImage: "plus.square.on.square") { _ = store.duplicateList(list.id) }
                     Button("リストを削除", systemImage: "trash", role: .destructive) { confirmDelete = true }
                 } label: { Image(systemName: "ellipsis.circle") }
@@ -374,17 +386,19 @@ struct ListPage: View {
             }
             Button("キャンセル", role: .cancel) { newHeading = "" }
         }
-        .alert("リストの名前", isPresented: $renaming) {
-            TextField("名前", text: $newName)
-            Button("保存") { store.renameList(list.id, to: newName) }
-            Button("キャンセル", role: .cancel) {}
-        }
         .confirmationDialog("「\(list.name)」を削除しますか？", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("削除", role: .destructive) {
                 store.deleteList(list.id)
                 dismiss()
             }
         } message: { Text("リストの項目もすべて消えます。作った予定は残ります。") }
+    }
+
+    /// The name as edited at the top; an empty one goes back to what it was.
+    private func saveTitle(_ list: StockList) {
+        let name = titleDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty || name == list.name { titleDraft = list.name; return }
+        store.renameList(list.id, to: name)
     }
 
     /// Adds what is typed; with `keepGoing` the line stays open for the next thing.
