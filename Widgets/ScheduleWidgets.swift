@@ -139,6 +139,8 @@ struct MonthScheduleWidget: Widget {
         .configurationDisplayName("月の予定")
         .description("今月の予定の有無と、これからの予定。")
         .supportedFamilies([.systemLarge])
+        // The view pads itself, so the tap-catcher behind it reaches the edges and a slip there doesn't open Horme.
+        .contentMarginsDisabled()
     }
 }
 
@@ -224,15 +226,17 @@ struct ScheduleRow: View {
     let item: ScheduleSnapshot.Item
     var lead: String? = nil
     var font: Font = .system(size: 12, weight: .semibold)
+    /// Narrower time and gaps, for half-width columns.
+    var compact = false
 
     var body: some View {
         let color = ProjectPalette.color(item.color, hue: item.hue)
-        HStack(spacing: 5) {
+        HStack(spacing: compact ? 4 : 5) {
             if let lead {
                 Text(lead).font(.system(size: 10)).foregroundStyle(.secondary).frame(width: 28, alignment: .leading)
             }
             Text(item.timeLabel).font(.system(size: 10).monospacedDigit()).foregroundStyle(.secondary)
-                .frame(width: 30, alignment: .leading)
+                .frame(width: compact ? 28 : 30, alignment: .leading)
             RoundedRectangle(cornerRadius: 1.5).fill(color).frame(width: 3.5, height: 15)
             Text((item.isMust ? "★" : "") + item.title).font(font).lineLimit(1)
                 .foregroundStyle(item.isEvent ? color : Color.primary)
@@ -255,6 +259,26 @@ struct DayHeading: View {
             Spacer(minLength: 0)
             Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
         }
+    }
+}
+
+/// A day over its things in the month widget's list: 今日 12/23 水, 明日 12/24 木, or 12/26 土, in bold.
+struct UpcomingDayHeading: View {
+    let day: Date
+    let now: Date
+
+    var body: some View {
+        let calendar = Calendar.current
+        let label = dayLabel(day, now: now)
+        let c = calendar.dateComponents([.month, .day, .weekday], from: day)
+        let weekday = weekdayNames[(c.weekday ?? 1) - 1]
+        let detail = label.contains("/") ? weekday : "\(c.month ?? 0)/\(c.day ?? 0) \(weekday)"
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(label).font(.system(size: 11.5, weight: .heavy))
+            Text(detail).font(.system(size: 9.5, weight: .bold)).opacity(0.75)
+        }
+        .foregroundStyle(ProjectPalette.green)
+        .frame(height: 15)
     }
 }
 
@@ -433,6 +457,7 @@ struct WeekStripWidgetView: View {
 // MARK: - 月の予定
 
 struct MonthWidgetView: View {
+    @Environment(\.widgetContentMargins) private var margins
     let entry: ScheduleEntry
 
     var body: some View {
@@ -442,7 +467,6 @@ struct MonthWidgetView: View {
         let shown = calendar.date(byAdding: .month, value: entry.monthOffset, to: today) ?? today
         let weeks = Self.weeks(of: shown)
         let chosen = entry.chosenDay.flatMap { key in weeks.joined().compactMap { $0 }.first { ScheduleSnapshot.key($0) == key } }
-        let rows = weeks.count > 5 ? 3 : 4
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .center, spacing: 4) {
                 Text("\(calendar.component(.month, from: shown))月").font(.system(size: 15, weight: .heavy))
@@ -459,8 +483,14 @@ struct MonthWidgetView: View {
                 .disabled(entry.monthOffset >= 1)
                 Spacer()
                 Link(destination: ScheduleSnapshot.openURL) {
-                    Text("Hormeを開く").font(.system(size: 9.5)).foregroundStyle(.secondary)
-                        .padding(.vertical, 4).padding(.leading, 8).contentShape(Rectangle())
+                    HStack(spacing: 3) {
+                        Text("Hormeを開く").font(.system(size: 11, weight: .bold))
+                        Image(systemName: "arrow.up.forward").font(.system(size: 9, weight: .heavy))
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10).frame(height: 24)
+                    .background(ProjectPalette.green, in: Capsule())
+                    .padding(.vertical, 2).padding(.leading, 8).contentShape(Rectangle())
                 }
             }
             HStack(spacing: 0) {
@@ -481,19 +511,36 @@ struct MonthWidgetView: View {
             }
             Divider().padding(.vertical, 2)
             if let chosen {
-                chosenDay(chosen, snapshot: snapshot, rows: rows)
+                chosenDay(chosen, snapshot: snapshot)
             } else {
                 let upcoming = snapshot.upcoming(from: entry.date, days: 14)
                 Text("今後の予定").font(.system(size: 12, weight: .heavy)).foregroundStyle(ProjectPalette.green)
                 if upcoming.isEmpty {
                     Text("この先2週間、予定はありません").font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-                ForEach(upcoming.prefix(rows)) { dated in
-                    ScheduleRow(item: dated.item, lead: dayLabel(dated.day, now: entry.date))
+                    Spacer(minLength: 0)
+                } else {
+                    // As many lines as the space left holds, in two columns, each day under its own heading.
+                    GeometryReader { space in
+                        let columns = Self.columns(upcoming, lines: Self.lines(in: space.size.height))
+                        HStack(alignment: .top, spacing: 10) {
+                            ForEach(0..<2, id: \.self) { side in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    ForEach(Array(columns[side].enumerated()), id: \.offset) { _, line in
+                                        switch line {
+                                        case .heading(let day): UpcomingDayHeading(day: day, now: entry.date)
+                                        case .item(let item): ScheduleRow(item: item, font: .system(size: 11.5, weight: .semibold), compact: true)
+                                        }
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
                 }
             }
-            Spacer(minLength: 0)
         }
+        .padding(margins)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // Taps that miss the days and arrows land here and do nothing, so only 「Hormeを開く」 opens the app.
         .background {
             Button(intent: StayOnMonthWidgetIntent()) {
@@ -531,25 +578,88 @@ struct MonthWidgetView: View {
         .buttonStyle(.plain)
     }
 
-    /// The tapped day's things, timed ones first, with × to go back.
-    @ViewBuilder private func chosenDay(_ day: Date, snapshot: ScheduleSnapshot, rows: Int) -> some View {
+    /// The tapped day's things, timed ones first, in two columns, with a large 閉じる to go back.
+    @ViewBuilder private func chosenDay(_ day: Date, snapshot: ScheduleSnapshot) -> some View {
         let items = snapshot.items(on: day).filter { !$0.isDone }
-        HStack {
+        HStack(spacing: 0) {
             Text(day.formatted(.dateTime.month().day().weekday(.abbreviated))).font(.system(size: 12, weight: .heavy))
                 .foregroundStyle(ProjectPalette.green)
-            Spacer()
+            Spacer(minLength: 0)
             Button(intent: ChooseMonthDayIntent(day: "")) {
-                Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
+                    Text("閉じる").font(.system(size: 11.5, weight: .bold))
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 11).frame(height: 28)
+                .background(Color.secondary.opacity(0.16), in: Capsule())
+                // The whole area around it answers too, so a slightly-off tap still closes.
+                .padding(.vertical, 4).padding(.leading, 24).padding(.trailing, 2)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
+        .padding(.vertical, -4)
         if items.isEmpty {
             Text("予定はありません").font(.system(size: 11)).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+        } else {
+            GeometryReader { space in
+                let lines = Self.lines(in: space.size.height)
+                let room = lines * 2
+                let shown = items.count > room ? Array(items.prefix(room - 1)) : items
+                let left = min(lines, (shown.count + 1) / 2)
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(Array(shown.prefix(left).enumerated()), id: \.offset) { _, item in
+                            ScheduleRow(item: item, font: .system(size: 11.5, weight: .semibold), compact: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(Array(shown.dropFirst(left).enumerated()), id: \.offset) { _, item in
+                            ScheduleRow(item: item, font: .system(size: 11.5, weight: .semibold), compact: true)
+                        }
+                        if items.count > shown.count {
+                            Text("ほか\(items.count - shown.count)件").font(.system(size: 10)).foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
         }
-        ForEach(Array(items.prefix(rows).enumerated()), id: \.offset) { _, item in ScheduleRow(item: item) }
-        if items.count > rows {
-            Text("ほか\(items.count - rows)件").font(.system(size: 10)).foregroundStyle(.secondary)
+    }
+
+    /// A line of the two-column list: a day's heading, or one thing under it.
+    enum Line {
+        case heading(Date)
+        case item(ScheduleSnapshot.Item)
+    }
+
+    /// How many lines (a row and the gap after it) fit in this height.
+    static func lines(in height: CGFloat) -> Int { max(1, Int((height + 3) / 18)) }
+
+    /// The things coming up laid into two columns of at most `lines` lines: a heading wherever the day changes
+    /// and at the top of the right column, and never a heading alone at the foot of a column.
+    static func columns(_ items: [DatedItem], lines: Int) -> [[Line]] {
+        var columns: [[Line]] = [[], []]
+        var side = 0
+        var last: Date? = nil
+        for dated in items {
+            while true {
+                let needsHeading = columns[side].isEmpty || last != dated.day
+                if columns[side].count + (needsHeading ? 2 : 1) <= lines {
+                    if needsHeading { columns[side].append(.heading(dated.day)) }
+                    columns[side].append(.item(dated.item))
+                    last = dated.day
+                    break
+                }
+                guard side == 0 else { return columns }
+                side = 1
+                last = nil
+            }
         }
+        return columns
     }
 
     /// The month as weeks from Monday, with nil before the first and after the last day.
